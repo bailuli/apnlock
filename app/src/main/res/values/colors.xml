@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <color name="bg">#F2F2F7</color>
+    <color name="card">#FFFFFF</color>
+    <color name="label">#000000</color>
+    <color name="secondary">#6C6C70</color>
+    <color name="separator">#D9D9DE</color>
+    <color name="blue">#007AFF</color>
+    <color name="red">#FF3B30</color>
+    <color name="tint">#1A007AFF</color>
+    <color name="track">#E9E9EA</color>
+    <color name="glass">#E6007AFF</color>
 </resources>

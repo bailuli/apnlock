@@ -5,7 +5,6 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
-import com.google.android.material.color.DynamicColors
 import com.rosan.dhizuku.api.Dhizuku
 import com.wap.apnlock.apn.ShizukuShell
 import com.wap.apnlock.core.AppLock
@@ -25,7 +24,6 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        DynamicColors.applyToActivitiesIfAvailable(this)
         ShizukuShell.init(this)
         runCatching { Dhizuku.init(this) }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

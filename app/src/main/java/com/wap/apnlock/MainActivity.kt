@@ -3,22 +3,17 @@ package com.wap.apnlock
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.color.MaterialColors
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.wap.apnlock.apn.Controller
 import com.wap.apnlock.apn.Mode
 import com.wap.apnlock.core.Profile
 import com.wap.apnlock.core.Store
 import com.wap.apnlock.ui.BaseActivity
 import com.wap.apnlock.ui.EditActivity
+import com.wap.apnlock.ui.Ios
 import com.wap.apnlock.ui.SettingsActivity
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
@@ -31,7 +26,8 @@ class MainActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
-        setup(R.layout.activity_main, false)
+        setup(R.layout.activity_main)
+        findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
         findViewById<View>(R.id.add).setOnClickListener { startActivity(Intent(this, EditActivity::class.java)) }
         findViewById<View>(R.id.statusCard).setOnClickListener { openSettings() }
         findViewById<View>(R.id.restore).setOnClickListener {
@@ -51,26 +47,15 @@ class MainActivity : BaseActivity() {
         refresh()
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add("设置").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        openSettings()
-        return true
-    }
-
     private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
     private fun showDisclaimer() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("免责声明与使用须知")
-            .setMessage("• 仅供企业设备管理、网络安全测试或家长控制使用。\n• 严禁用于绕过运营商计费或从事非法网络活动。\n• 修改 APN 可能会短暂断开数据连接。\n• 使用本软件产生的后果由使用者自行承担。")
-            .setCancelable(false)
-            .setPositiveButton("同意并继续") { _, _ -> store.agreed = true }
-            .setNegativeButton("退出") { _, _ -> finish() }
-            .show()
+        Ios.alert(this, "免责声明与使用须知",
+            "• 仅供企业设备管理、网络安全测试或家长控制使用。\n• 严禁用于绕过运营商计费或从事非法网络活动。\n• 修改 APN 可能会短暂断开数据连接。\n• 使用本软件产生的后果由使用者自行承担。",
+            okText = "同意", cancelText = "退出", cancelable = false, onCancel = { finish() }) {
+            store.agreed = true
+            true
+        }
     }
 
     private fun refresh() {
@@ -105,13 +90,11 @@ class MainActivity : BaseActivity() {
     }
 
     private fun card(parent: LinearLayout, p: Profile): View {
-        val v = LayoutInflater.from(this).inflate(R.layout.item_apn, parent, false) as MaterialCardView
+        val v = LayoutInflater.from(this).inflate(R.layout.item_apn, parent, false)
         val active = p.id == store.activeId
-        v.findViewById<TextView>(R.id.name).text = p.name
+        v.findViewById<TextView>(R.id.name).text = if (active) "✓ ${p.name}" else p.name
         v.findViewById<TextView>(R.id.detail).text = "${p["apn"]} · ${p.numeric}"
-        v.strokeWidth = ((if (active) 2 else 1) * resources.displayMetrics.density).toInt()
-        if (active) v.strokeColor = MaterialColors.getColor(v, androidx.appcompat.R.attr.colorPrimary)
-        v.findViewById<MaterialButton>(R.id.use).apply {
+        v.findViewById<TextView>(R.id.use).apply {
             text = if (active) "重新应用" else "启用"
             isEnabled = !busy
             setOnClickListener {

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#000000</color>
+    <color name="card">#1C1C1E</color>
+    <color name="label">#FFFFFF</color>
+    <color name="secondary">#98989F</color>
+    <color name="separator">#38383A</color>
+    <color name="blue">#0A84FF</color>
+    <color name="red">#FF453A</color>
+    <color name="tint">#330A84FF</color>
+    <color name="track">#39393D</color>
+    <color name="glass">#E60A84FF</color>
+</resources>

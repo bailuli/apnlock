@@ -1,43 +1,40 @@
 package com.wap.apnlock.ui
 
+import android.app.Dialog
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
-import android.widget.FrameLayout
+import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.google.android.material.appbar.MaterialToolbar
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.TextInputEditText
+import com.qmdeve.liquidglass.widget.LiquidGlassView
+import com.wap.apnlock.App
 import com.wap.apnlock.R
 import com.wap.apnlock.core.AppLock
 
-/** 处理沉浸式边距和应用密码 */
+/** 处理沉浸式边距、返回、玻璃按钮和应用密码 */
 abstract class BaseActivity : AppCompatActivity() {
-    private var lockDialog: AlertDialog? = null
+    private var lockDialog: Dialog? = null
 
-    fun setup(layout: Int, back: Boolean) {
+    fun setup(layout: Int) {
         setContentView(layout)
         val root = findViewById<View>(R.id.root)
+        root.setBackgroundColor(getColor(R.color.bg))
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             v.setPadding(b.left, b.top, b.right, b.bottom)
             insets
         }
-        val bar = findViewById<MaterialToolbar>(R.id.toolbar)
-        setSupportActionBar(bar)
-        if (back) {
-            supportActionBar?.setDisplayHomeAsUpEnabled(true)
-            bar.setNavigationOnClickListener { finish() }
-        }
+        findViewById<View>(R.id.back)?.setOnClickListener { finish() }
+        findViewById<LiquidGlassView>(R.id.glass)?.let { Ios.glass(this, it, findViewById<ViewGroup>(R.id.source)) }
     }
 
     override fun onResume() {
         super.onResume()
-        (application as com.wap.apnlock.App).expectingResult = false
+        (application as App).expectingResult = false
         val content = findViewById<View>(R.id.root)
         if (AppLock.enabled(this) && !AppLock.unlocked) {
             content.visibility = View.INVISIBLE
@@ -54,49 +51,35 @@ abstract class BaseActivity : AppCompatActivity() {
 
     private fun showLock() {
         if (lockDialog?.isShowing == true) return
-        val (box, input) = passwordBox("密码或恢复码")
-        val d = MaterialAlertDialogBuilder(this)
-            .setTitle("APN Lock 已锁定")
-            .setView(box)
-            .setCancelable(false)
-            .setPositiveButton("解锁", null)
-            .setNegativeButton("退出") { _, _ -> finishAffinity() }
-            .show()
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            if (AppLock.verify(this, input.text.toString())) {
+        val input = passwordInput("密码或恢复码")
+        lockDialog = Ios.alert(this, "APN Lock 已锁定", okText = "解锁", cancelText = "退出", input = input,
+            cancelable = false, onCancel = { finishAffinity() }) {
+            val ok = AppLock.verify(this, input.text.toString())
+            if (ok) {
                 AppLock.unlocked = true
-                d.dismiss()
                 findViewById<View>(R.id.root).visibility = View.VISIBLE
             } else {
                 input.error = "不正确"
             }
+            ok
         }
-        lockDialog = d
     }
 
-    fun passwordBox(hint: String): Pair<View, TextInputEditText> {
-        val input = TextInputEditText(this).apply {
-            this.hint = hint
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        val pad = (24 * resources.displayMetrics.density).toInt()
-        val box = FrameLayout(this).apply {
-            setPadding(pad, pad / 3, pad, 0)
-            addView(input)
-        }
-        return box to input
+    fun passwordInput(hint: String) = EditText(this).apply {
+        this.hint = hint
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
     }
 
     fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     fun alert(title: String, msg: String) {
-        if (!isFinishing) MaterialAlertDialogBuilder(this).setTitle(title).setMessage(msg)
-            .setPositiveButton("知道了", null).show()
+        if (!isFinishing) Ios.alert(this, title, msg)
     }
 
     fun confirm(title: String, msg: String, action: () -> Unit) {
-        MaterialAlertDialogBuilder(this).setTitle(title).setMessage(msg)
-            .setPositiveButton("确定") { _, _ -> action() }
-            .setNegativeButton("取消", null).show()
+        Ios.alert(this, title, msg, okText = "确定", cancelText = "取消") {
+            action()
+            true
+        }
     }
 }

@@ -11,9 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.materialswitch.MaterialSwitch
+import androidx.appcompat.widget.SwitchCompat
 import com.rosan.dhizuku.api.Dhizuku
 import com.rosan.dhizuku.api.DhizukuRequestPermissionListener
 import com.wap.apnlock.App
@@ -49,8 +47,7 @@ class SettingsActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
-        setup(R.layout.activity_settings, true)
-        title = "设置"
+        setup(R.layout.activity_settings)
         Shizuku.addRequestPermissionResultListener(shizukuListener)
 
         click(R.id.activate) { activate() }
@@ -82,8 +79,8 @@ class SettingsActivity : BaseActivity() {
                     .onFailure { alert("读取失败", it.message ?: it.toString()) }
             }
         }
-        findViewById<MaterialSwitch>(R.id.blockSettings).setOnClickListener { v ->
-            val on = (v as MaterialSwitch).isChecked
+        findViewById<SwitchCompat>(R.id.blockSettings).setOnClickListener { v ->
+            val on = (v as SwitchCompat).isChecked
             run(if (on) "已禁止修改移动网络设置" else "已解除限制") { Controller.blockNetworkSettings(this, on) }
         }
     }
@@ -105,15 +102,14 @@ class SettingsActivity : BaseActivity() {
         box.removeAllViews()
         val current = Controller.mode(this)
         for (m in Mode.values()) {
-            val v = LayoutInflater.from(this).inflate(R.layout.item_mode, box, false) as MaterialCardView
+            val v = LayoutInflater.from(this).inflate(R.layout.item_mode, box, false)
             v.findViewById<TextView>(R.id.title).text = m.title
             v.findViewById<TextView>(R.id.desc).text = m.desc
             v.findViewById<TextView>(R.id.state).text = when {
                 m == current -> "使用中"
                 Controller.available(this, m) -> "可用"
-                else -> "点击授权"
+                else -> "授权 ›"
             }
-            v.isChecked = m == current
             v.setOnClickListener { choose(m) }
             box.addView(v)
         }
@@ -121,7 +117,7 @@ class SettingsActivity : BaseActivity() {
         findViewById<View>(R.id.activate).visibility = if (isOwner) View.GONE else View.VISIBLE
         findViewById<View>(R.id.copyAdb).visibility = if (isOwner) View.GONE else View.VISIBLE
         findViewById<View>(R.id.release).visibility = if (isOwner) View.VISIBLE else View.GONE
-        findViewById<MaterialSwitch>(R.id.blockSettings).apply {
+        findViewById<SwitchCompat>(R.id.blockSettings).apply {
             isEnabled = current?.canLock == true
             isChecked = Controller.networkSettingsBlocked(this@SettingsActivity)
         }
@@ -197,18 +193,17 @@ class SettingsActivity : BaseActivity() {
     }
 
     private fun passwordDialog() {
-        val (box, input) = passwordBox(if (AppLock.enabled(this)) "新密码（留空则关闭）" else "新密码（至少 4 位）")
-        MaterialAlertDialogBuilder(this).setTitle("应用密码").setView(box)
-            .setPositiveButton("确定") { _, _ ->
-                val pw = input.text.toString()
-                when {
-                    pw.isEmpty() && AppLock.enabled(this) -> { AppLock.clear(this); toast("已关闭密码") }
-                    pw.length < 4 -> toast("密码至少 4 位")
-                    else -> alert("请抄下恢复码", "${AppLock.setPassword(this, pw)}\n\n忘记密码时在解锁框输入它。只显示这一次。")
-                }
-                render()
+        val input = passwordInput(if (AppLock.enabled(this)) "新密码（留空则关闭）" else "新密码（至少 4 位）")
+        Ios.alert(this, "应用密码", okText = "确定", cancelText = "取消", input = input) {
+            val pw = input.text.toString()
+            when {
+                pw.isEmpty() && AppLock.enabled(this) -> { AppLock.clear(this); toast("已关闭密码") }
+                pw.length < 4 -> { toast("密码至少 4 位"); return@alert false }
+                else -> alert("请抄下恢复码", "${AppLock.setPassword(this, pw)}\n\n忘记密码时在解锁框输入它。只显示这一次。")
             }
-            .setNegativeButton("取消", null).show()
+            render()
+            true
+        }
     }
 
     private fun export(uri: Uri) {

@@ -67,6 +67,11 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
             "mmsc" to "mmsc", "mmsProxy" to "mmsproxy", "mmsPort" to "mmsport")) {
             if (p[key].isNotEmpty()) bind(col, p[key])
         }
+        val mvno = listOf("spn", "imsi", "gid", "iccid").getOrNull(p.int("mvnoType", -1))
+        if (mvno != null && p["mvnoData"].isNotEmpty()) {
+            bind("mvno_type", mvno)
+            bind("mvno_match_data", p["mvnoData"])
+        }
         val mask = DpmApn.networkMask(p["networkType"])
         if (mask != 0) bind("network_type_bitmask", mask.toString(), "i")
         if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) bind("sub_id", subId.toString(), "i")
