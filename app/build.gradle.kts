@@ -12,10 +12,14 @@ android {
         applicationId = "com.sraiy.apnlock"
         minSdk = 28
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildFeatures {
+        aidl = true
     }
 
     buildTypes {
@@ -41,4 +45,8 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
-    implementation("io.github.iamr0s:Dhizuku-API:2.6.0")}
+    implementation("io.github.iamr0s:Dhizuku-API:2.6.0")
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+}
