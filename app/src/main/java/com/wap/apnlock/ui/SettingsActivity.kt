@@ -1,4 +1,4 @@
-package com.sraiy.apnlock.ui
+package com.wap.apnlock.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -16,16 +16,16 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.rosan.dhizuku.api.Dhizuku
 import com.rosan.dhizuku.api.DhizukuRequestPermissionListener
-import com.sraiy.apnlock.App
-import com.sraiy.apnlock.R
-import com.sraiy.apnlock.apn.Controller
-import com.sraiy.apnlock.apn.DpmApn
-import com.sraiy.apnlock.apn.Mode
-import com.sraiy.apnlock.apn.RootShell
-import com.sraiy.apnlock.apn.ShizukuShell
-import com.sraiy.apnlock.core.AppLock
-import com.sraiy.apnlock.core.Profile
-import com.sraiy.apnlock.core.Store
+import com.wap.apnlock.App
+import com.wap.apnlock.R
+import com.wap.apnlock.apn.Controller
+import com.wap.apnlock.apn.DpmApn
+import com.wap.apnlock.apn.Mode
+import com.wap.apnlock.apn.RootShell
+import com.wap.apnlock.apn.ShizukuShell
+import com.wap.apnlock.core.AppLock
+import com.wap.apnlock.core.Profile
+import com.wap.apnlock.core.Store
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import rikka.shizuku.Shizuku

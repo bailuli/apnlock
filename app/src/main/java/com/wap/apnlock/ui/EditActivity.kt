@@ -1,4 +1,4 @@
-package com.sraiy.apnlock.ui
+package com.wap.apnlock.ui
 
 import android.os.Bundle
 import android.view.Menu
@@ -11,10 +11,10 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
-import com.sraiy.apnlock.R
-import com.sraiy.apnlock.apn.Controller
-import com.sraiy.apnlock.core.Profile
-import com.sraiy.apnlock.core.Store
+import com.wap.apnlock.R
+import com.wap.apnlock.apn.Controller
+import com.wap.apnlock.core.Profile
+import com.wap.apnlock.core.Store
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 

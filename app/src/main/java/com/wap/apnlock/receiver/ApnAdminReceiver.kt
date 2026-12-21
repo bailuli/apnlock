@@ -1,4 +1,4 @@
-package com.sraiy.apnlock.receiver
+package com.wap.apnlock.receiver
 
 import android.app.admin.DeviceAdminReceiver
 import android.content.Context

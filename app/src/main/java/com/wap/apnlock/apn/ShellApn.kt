@@ -1,9 +1,9 @@
-package com.sraiy.apnlock.apn
+package com.wap.apnlock.apn
 
 import android.content.Context
 import android.telephony.SubscriptionManager
-import com.sraiy.apnlock.core.Profile
-import com.sraiy.apnlock.core.Store
+import com.wap.apnlock.core.Profile
+import com.wap.apnlock.core.Store
 import org.json.JSONArray
 import org.json.JSONObject
 

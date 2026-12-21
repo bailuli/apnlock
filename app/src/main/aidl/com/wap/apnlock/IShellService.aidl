@@ -1,4 +1,4 @@
-package com.sraiy.apnlock;
+package com.wap.apnlock;
 
 interface IShellService {
     void destroy() = 16777114;

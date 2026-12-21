@@ -1,8 +1,8 @@
-package com.sraiy.apnlock.apn
+package com.wap.apnlock.apn
 
 import android.content.Context
-import com.sraiy.apnlock.core.Profile
-import com.sraiy.apnlock.core.Store
+import com.wap.apnlock.core.Profile
+import com.wap.apnlock.core.Store
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

@@ -3,13 +3,13 @@ plugins {
 }
 
 android {
-    namespace = "com.sraiy.apnlock"
+    namespace = "com.wap.apnlock"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.sraiy.apnlock"
+        applicationId = "com.wap.apnlock"
         minSdk = 28
         targetSdk = 37
         versionCode = 2

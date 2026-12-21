@@ -1,4 +1,4 @@
-package com.sraiy.apnlock.ui
+package com.wap.apnlock.ui
 
 import android.os.Bundle
 import android.text.InputType
@@ -12,8 +12,8 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
-import com.sraiy.apnlock.R
-import com.sraiy.apnlock.core.AppLock
+import com.wap.apnlock.R
+import com.wap.apnlock.core.AppLock
 
 /** 处理沉浸式边距和应用密码 */
 abstract class BaseActivity : AppCompatActivity() {
@@ -37,7 +37,7 @@ abstract class BaseActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        (application as com.sraiy.apnlock.App).expectingResult = false
+        (application as com.wap.apnlock.App).expectingResult = false
         val content = findViewById<View>(R.id.root)
         if (AppLock.enabled(this) && !AppLock.unlocked) {
             content.visibility = View.INVISIBLE

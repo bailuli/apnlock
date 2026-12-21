@@ -1,11 +1,11 @@
-package com.sraiy.apnlock.apn
+package com.wap.apnlock.apn
 
 import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
-import com.sraiy.apnlock.IShellService
+import com.wap.apnlock.IShellService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

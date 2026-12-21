@@ -1,4 +1,4 @@
-package com.sraiy.apnlock.core
+package com.wap.apnlock.core
 
 import org.json.JSONObject
 import java.util.UUID

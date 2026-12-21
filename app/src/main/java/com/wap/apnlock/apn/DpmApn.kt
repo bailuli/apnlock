@@ -1,4 +1,4 @@
-package com.sraiy.apnlock.apn
+package com.wap.apnlock.apn
 
 import android.annotation.SuppressLint
 import android.app.admin.DevicePolicyManager
@@ -11,8 +11,8 @@ import android.os.UserManager
 import android.telephony.TelephonyManager
 import android.telephony.data.ApnSetting
 import com.rosan.dhizuku.api.Dhizuku
-import com.sraiy.apnlock.core.Profile
-import com.sraiy.apnlock.receiver.ApnAdminReceiver
+import com.wap.apnlock.core.Profile
+import com.wap.apnlock.receiver.ApnAdminReceiver
 import java.net.InetAddress
 
 /** 设备所有者接口：原生 DO 与 Dhizuku 共用 */

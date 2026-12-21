@@ -1,4 +1,4 @@
-package com.sraiy.apnlock
+package com.wap.apnlock
 
 import org.junit.Test
 

@@ -1,4 +1,4 @@
-package com.sraiy.apnlock
+package com.wap.apnlock
 
 import android.app.Activity
 import android.app.Application
@@ -7,8 +7,8 @@ import android.os.Build
 import android.os.Bundle
 import com.google.android.material.color.DynamicColors
 import com.rosan.dhizuku.api.Dhizuku
-import com.sraiy.apnlock.apn.ShizukuShell
-import com.sraiy.apnlock.core.AppLock
+import com.wap.apnlock.apn.ShizukuShell
+import com.wap.apnlock.core.AppLock
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 class App : Application() {

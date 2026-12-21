@@ -1,6 +1,6 @@
-package com.sraiy.apnlock.apn
+package com.wap.apnlock.apn
 
-import com.sraiy.apnlock.IShellService
+import com.wap.apnlock.IShellService
 import kotlin.system.exitProcess
 
 /** 运行在 Shizuku 进程里（shell 身份）。参数以数组传递，不经过 sh 解析。 */

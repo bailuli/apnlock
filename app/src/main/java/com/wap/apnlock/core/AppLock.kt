@@ -1,4 +1,4 @@
-package com.sraiy.apnlock.core
+package com.wap.apnlock.core
 
 import android.content.Context
 import android.util.Base64

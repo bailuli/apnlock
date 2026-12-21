@@ -1,4 +1,4 @@
-package com.sraiy.apnlock
+package com.wap.apnlock
 
 import android.content.Intent
 import android.os.Bundle
@@ -13,13 +13,13 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.sraiy.apnlock.apn.Controller
-import com.sraiy.apnlock.apn.Mode
-import com.sraiy.apnlock.core.Profile
-import com.sraiy.apnlock.core.Store
-import com.sraiy.apnlock.ui.BaseActivity
-import com.sraiy.apnlock.ui.EditActivity
-import com.sraiy.apnlock.ui.SettingsActivity
+import com.wap.apnlock.apn.Controller
+import com.wap.apnlock.apn.Mode
+import com.wap.apnlock.core.Profile
+import com.wap.apnlock.core.Store
+import com.wap.apnlock.ui.BaseActivity
+import com.wap.apnlock.ui.EditActivity
+import com.wap.apnlock.ui.SettingsActivity
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 
