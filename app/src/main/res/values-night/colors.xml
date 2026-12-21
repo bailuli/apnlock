@@ -10,4 +10,6 @@
     <color name="tint">#330A84FF</color>
     <color name="track">#39393D</color>
     <color name="glass">#E60A84FF</color>
+    <color name="green">#30D158</color>
+    <color name="orange">#E08600</color>
 </resources>

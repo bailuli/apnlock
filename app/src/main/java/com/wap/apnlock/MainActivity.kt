@@ -65,7 +65,8 @@ class MainActivity : BaseActivity() {
             val mode = Controller.mode(this@MainActivity)
             val effective = Controller.effective(this@MainActivity).getOrNull()
             val active = store.find(store.activeId)
-            findViewById<TextView>(R.id.statusTitle).text = when {
+            val title = findViewById<TextView>(R.id.statusTitle)
+            title.text = when {
                 mode == null -> "未授权"
                 active == null -> "未启用"
                 mode.canLock && effective != null -> "已锁定"
@@ -73,6 +74,12 @@ class MainActivity : BaseActivity() {
                 effective == "${active.name} (${active["apn"]})" -> "已切换"
                 else -> "系统 APN 已被改动"
             }
+            title.setTextColor(getColor(when (title.text.toString()) {
+                "已锁定" -> R.color.green
+                "已切换" -> R.color.blue
+                "未启用" -> R.color.label
+                else -> R.color.orange
+            }))
             findViewById<TextView>(R.id.statusDetail).text =
                 if (mode == null) "点这里选择授权方式"
                 else "授权：${mode.title}\n系统当前：${effective ?: if (mode == Mode.DO || mode == Mode.DHIZUKU) "系统默认" else "读取不到"}"
@@ -86,6 +93,8 @@ class MainActivity : BaseActivity() {
         box.removeAllViews()
         val list = store.list()
         findViewById<View>(R.id.empty).visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.listHint).visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        box.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
         for (p in list) box.addView(card(box, p))
     }
 

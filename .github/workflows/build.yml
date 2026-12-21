@@ -9,6 +9,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: actions/cache@v4
+        with:
+          path: signing
+          key: debug-keystore-v1
+      - run: |
+          mkdir -p signing
+          [ -f signing/debug.keystore ] || keytool -genkeypair -keystore signing/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
+          echo "DEBUG_KEYSTORE=$PWD/signing/debug.keystore" >> "$GITHUB_ENV"
       - run: chmod +x gradlew && ./gradlew assembleDebug --no-configuration-cache
       - uses: actions/upload-artifact@v4
         with:
