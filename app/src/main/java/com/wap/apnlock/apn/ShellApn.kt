@@ -40,7 +40,8 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
         run("content", "insert", "--uri", preferUri(sub), "--bind", "apn_id:i:$id")
     }
 
-    suspend fun apply(p: Profile) {
+    /** 返回系统不支持、被跳过的高级选项 */
+    suspend fun apply(p: Profile): List<String> {
         restore() // 先撤销上一次的改动
         val where = "name=${sql(p.name)} AND apn=${sql(p["apn"])} AND numeric=${sql(p.numeric)}"
         val before = ids(where).toSet()
@@ -75,6 +76,7 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
         val id = ids(where).filterNot { it in before }.maxByOrNull { it.toLong() }
             ?: error("APN 未写入，当前系统可能禁止此操作")
         store.shellJournal = journal.put("inserted", id)
+        val skipped = writeOptional(id, p)
 
         if (lock) {
             val others = ids("numeric=${sql(p.numeric)} AND carrier_enabled=1 AND _id!=$id")
@@ -83,6 +85,26 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
         }
         prefer(id, subId)
         check(preferredId(subId) == id) { "APN 已添加，但系统没有切换过去（请检查 MCC/MNC 是否与 SIM 卡一致）" }
+        return skipped
+    }
+
+    /** 这些列随系统版本而异，逐项写入，失败不影响启用 */
+    private suspend fun writeOptional(id: String, p: Profile): List<String> {
+        suspend fun set(col: String, value: Int) =
+            shell.exec("content", "update", "--uri", base, "--bind", "$col:i:$value", "--where", "_id=$id").ok
+
+        val skipped = mutableListOf<String>()
+        for ((key, col, label) in listOf(
+            Triple("profileId", "profile_id", "Profile ID"), Triple("carrierId", "carrier_id", "Carrier ID"),
+            Triple("mtu4", "mtu_v4", "IPv4 MTU"), Triple("mtu6", "mtu_v6", "IPv6 MTU")
+        )) {
+            val value = p[key].toIntOrNull() ?: continue
+            // 旧系统没有 mtu_v4，退回 mtu
+            if (!set(col, value) && !(col == "mtu_v4" && set("mtu", value))) skipped += label
+        }
+        if (p.bool("persistent") && !set("modem_cognitive", 1)) skipped += "永久驻留"
+        if (p.bool("alwaysOn") && !set("always_on", 1)) skipped += "始终保持连接"
+        return skipped
     }
 
     suspend fun restore() {

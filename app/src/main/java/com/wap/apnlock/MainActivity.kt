@@ -133,7 +133,11 @@ class MainActivity : BaseActivity() {
             val result = op()
             busy = false
             findViewById<View>(R.id.progress).visibility = View.GONE
-            result.onSuccess { toast(success) }
+            result.onSuccess {
+                val skipped = (it as? List<*>).orEmpty()
+                if (skipped.isEmpty()) toast(success)
+                else alert(success, "当前系统不支持以下选项，已跳过：${skipped.joinToString("、")}")
+            }
                 .onFailure { alert("操作失败", it.message ?: it.toString()) }
             refresh()
         }

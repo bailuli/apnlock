@@ -101,7 +101,10 @@ class EditActivity : BaseActivity() {
         findViewById<View>(R.id.save).isEnabled = false
         lifecycleScope.launch {
             Controller.apply(this@EditActivity, edited)
-                .onSuccess { finish() }
+                .onSuccess {
+                    if (it.isNotEmpty()) toast("系统不支持，已跳过：${it.joinToString("、")}")
+                    finish()
+                }
                 .onFailure {
                     findViewById<View>(R.id.save).isEnabled = true
                     alert("已保存，但应用失败", it.message ?: it.toString())

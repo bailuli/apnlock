@@ -56,8 +56,12 @@ object Controller {
         // 先记录，中途失败也能通过“恢复默认”清理
         store.activeMode = m.name
         store.activeId = null
-        if (m.canLock) dpm(c, m).apply(p) else shell(c, m).apply(p)
+        val skipped = if (m.canLock) {
+            dpm(c, m).apply(p)
+            emptyList()
+        } else shell(c, m).apply(p)
         store.activeId = p.id
+        skipped
     }
 
     suspend fun restore(c: Context) = locked { restoreInner(c) }
