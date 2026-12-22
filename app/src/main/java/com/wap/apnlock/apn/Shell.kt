@@ -6,6 +6,7 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
 import com.wap.apnlock.IShellService
+import com.wap.apnlock.core.DiagLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,6 +35,7 @@ object RootShell : Shell {
                 ShellResult(-1, "Root 命令超时")
             } else {
                 ShellResult(p.exitValue(), p.inputStream.bufferedReader().readText())
+                    .also { DiagLog.command("root", argv, it.code, it.out) }
             }
         } catch (e: Exception) {
             ShellResult(-1, e.message ?: "无法执行 su")
@@ -85,8 +87,9 @@ object ShizukuShell : Shell {
         try {
             check(granted()) { "Shizuku 未运行或未授权" }
             val r = connect().exec(arrayOf(*argv))
-            ShellResult(r[0].toInt(), r[1])
+            ShellResult(r[0].toInt(), r[1]).also { DiagLog.command("shizuku", argv, it.code, it.out) }
         } catch (e: Exception) {
+            DiagLog.error("Shizuku 调用", e)
             ShellResult(-1, e.message ?: "Shizuku 服务连接失败")
         }
     }

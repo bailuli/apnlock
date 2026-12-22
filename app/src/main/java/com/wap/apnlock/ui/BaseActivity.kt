@@ -14,6 +14,7 @@ import com.qmdeve.liquidglass.widget.LiquidGlassView
 import com.wap.apnlock.App
 import com.wap.apnlock.R
 import com.wap.apnlock.core.AppLock
+import com.wap.apnlock.core.DiagLog
 
 /** 处理沉浸式边距、返回、玻璃按钮和应用密码 */
 abstract class BaseActivity : AppCompatActivity() {
@@ -73,6 +74,7 @@ abstract class BaseActivity : AppCompatActivity() {
     fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     fun alert(title: String, msg: String) {
+        DiagLog.add("提示：$title $msg")
         if (!isFinishing) Ios.alert(this, title, msg)
     }
 

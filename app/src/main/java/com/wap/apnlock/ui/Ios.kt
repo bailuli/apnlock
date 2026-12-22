@@ -1,5 +1,6 @@
 package com.wap.apnlock.ui
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.graphics.Color
@@ -8,10 +9,12 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -25,19 +28,48 @@ object Ios {
 
     fun glass(a: Activity, view: LiquidGlassView, source: ViewGroup) {
         view.setCornerRadius(dp(a, 27).toFloat())
+        view.foreground = a.getDrawable(R.drawable.glass_edge)
+        // 按下时整块玻璃轻微缩小
+        view.getChildAt(0)?.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.95f).scaleY(0.95f).setDuration(90).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f)
+                    .setDuration(280).setInterpolator(OvershootInterpolator(3f)).start()
+            }
+            false
+        }
         if (Build.VERSION.SDK_INT < 33) { // 库在低版本上不渲染，用纯色代替
             view.setBackgroundResource(R.drawable.primary_bg)
             return
         }
-        view.setBlurRadius(6f)
+        view.setBlurRadius(2f)
         view.setRefractionHeight(dp(a, 14).toFloat())
         view.setRefractionOffset(dp(a, 40).toFloat())
         view.setDispersion(0.3f)
         view.setTintColorRed(0f)
         view.setTintColorGreen(0.48f)
         view.setTintColorBlue(1f)
-        view.setTintAlpha(0.72f)
+        view.setTintAlpha(0.12f)
         view.bind(source)
+    }
+
+    fun tint(label: TextView, color: Int) {
+        ValueAnimator.ofArgb(label.currentTextColor, label.context.getColor(color)).apply {
+            duration = 180
+            addUpdateListener { label.setTextColor(it.animatedValue as Int) }
+            start()
+        }
+    }
+
+    fun fadeIn(view: View) {
+        view.alpha = 0.2f
+        view.animate().alpha(1f).setDuration(260).start()
+    }
+
+    private fun pop(view: View) {
+        view.scaleX = 0.4f
+        view.scaleY = 0.4f
+        view.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(OvershootInterpolator(2.5f)).start()
     }
 
     private fun card(a: Activity) = LinearLayout(a).apply {
@@ -70,6 +102,7 @@ object Ios {
         d.setCancelable(cancelable)
         d.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setWindowAnimations(if (bottom) R.style.SheetAnim else R.style.PopAnim)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             val screen = a.resources.displayMetrics.widthPixels
             setLayout(if (bottom) screen - dp(a, 16) else minOf(screen - dp(a, 64), dp(a, 340)),
@@ -153,6 +186,7 @@ object Ios {
                 } else {
                     if (!chosen.add(i)) chosen.remove(i)
                     check.visibility = if (i in chosen) View.VISIBLE else View.INVISIBLE
+                    if (i in chosen) pop(check)
                 }
             }
             list.addView(row)

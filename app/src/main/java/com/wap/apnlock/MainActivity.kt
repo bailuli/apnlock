@@ -126,11 +126,11 @@ class MainActivity : BaseActivity() {
             busy = false
             findViewById<View>(R.id.progress).visibility = View.GONE
             result.onSuccess {
-                val skipped = (it as? List<*>).orEmpty()
-                if (skipped.isEmpty()) toast(success)
-                else alert(success, "当前系统不支持以下选项，已跳过：${skipped.joinToString("、")}")
+                val notes = (it as? List<*>).orEmpty()
+                if (notes.isEmpty()) toast(success)
+                else alert(success, notes.joinToString("\n"))
             }
-                .onFailure { alert("操作失败", it.message ?: it.toString()) }
+                .onFailure { alert("操作失败", "${it.message ?: it}\n\n可在设置里导出诊断日志。") }
             refresh()
         }
     }

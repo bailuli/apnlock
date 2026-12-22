@@ -8,6 +8,7 @@ import android.os.Bundle
 import com.rosan.dhizuku.api.Dhizuku
 import com.wap.apnlock.apn.ShizukuShell
 import com.wap.apnlock.core.AppLock
+import com.wap.apnlock.core.DiagLog
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 class App : Application() {
@@ -24,6 +25,12 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        DiagLog.init(this)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            DiagLog.error("应用崩溃", error)
+            previous?.uncaughtException(thread, error)
+        }
         ShizukuShell.init(this)
         runCatching { Dhizuku.init(this) }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

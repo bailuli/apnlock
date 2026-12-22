@@ -40,6 +40,14 @@ class SettingsActivity : BaseActivity() {
     private val exporter = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let { export(it) }
     }
+    private val logExporter = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            runCatching {
+                val report = Controller.report(this@SettingsActivity)
+                contentResolver.openOutputStream(uri, "wt")!!.bufferedWriter().use { it.write(report) }
+            }.onSuccess { toast("日志已导出") }.onFailure { alert("导出失败", it.message ?: "") }
+        }
+    }
     private val importer = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { import(it) }
     }
@@ -71,6 +79,12 @@ class SettingsActivity : BaseActivity() {
         click(R.id.importBtn) {
             (application as App).expectingResult = true
             importer.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+        }
+        click(R.id.exportLog) {
+            confirm("导出诊断日志", "包含机型、系统版本、APN 名称和地址、操作记录，不含账号密码。发送前可以先打开看一下。") {
+                (application as App).expectingResult = true
+                logExporter.launch("apnlock_log.txt")
+            }
         }
         click(R.id.readSystem) {
             lifecycleScope.launch {

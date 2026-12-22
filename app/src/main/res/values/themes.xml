@@ -2,6 +2,7 @@
 <resources>
     <style name="Theme.APNLock" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
+        <item name="android:windowAnimationStyle">@style/PageAnim</item>
         <item name="colorPrimary">@color/blue</item>
         <item name="colorAccent">@color/blue</item>
         <item name="android:textColorPrimary">@color/label</item>
@@ -91,6 +92,20 @@
         <item name="android:gravity">center</item>
         <item name="android:textSize">17sp</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textColor">@color/blue</item>
+    </style>
+    <style name="SheetAnim">
+        <item name="android:windowEnterAnimation">@anim/sheet_in</item>
+        <item name="android:windowExitAnimation">@anim/sheet_out</item>
+    </style>
+    <style name="PopAnim">
+        <item name="android:windowEnterAnimation">@anim/pop_in</item>
+        <item name="android:windowExitAnimation">@anim/pop_out</item>
+    </style>
+    <style name="PageAnim" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/push_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/push_out</item>
+        <item name="android:activityCloseEnterAnimation">@anim/pop_back_in</item>
+        <item name="android:activityCloseExitAnimation">@anim/pop_back_out</item>
     </style>
 </resources>

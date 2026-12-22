@@ -30,6 +30,14 @@ class DpmApn(private val dpm: DevicePolicyManager, private val admin: ComponentN
         removeAll()
     }
 
+    /** 诊断用：系统实际保存的覆盖 APN（不含账号密码） */
+    fun describe(): String = "覆盖开关=${dpm.isOverrideApnEnabled(admin)}\n" + dpm.getOverrideApns(admin).joinToString("\n") {
+        "name=${it.entryName} apn=${it.apnName} numeric=${it.operatorNumeric} type=${it.apnTypeBitmask} " +
+            "proxy=${if (Build.VERSION.SDK_INT >= 29) it.proxyAddressAsString else it.proxyAddress} port=${it.proxyPort} " +
+            "mmsc=${it.mmsc} mmsProxy=${if (Build.VERSION.SDK_INT >= 29) it.mmsProxyAddressAsString else it.mmsProxyAddress} " +
+            "mmsPort=${it.mmsProxyPort} network=${it.networkTypeBitmask}"
+    }
+
     private fun removeAll() = dpm.getOverrideApns(admin).forEach { dpm.removeOverrideApn(admin, it.id) }
 
     fun effective(): String? =
@@ -69,8 +77,6 @@ class DpmApn(private val dpm: DevicePolicyManager, private val admin: ComponentN
             else b.setMmsProxyAddress(InetAddress.getByName(p["mmsProxy"]))
         }
         p["mmsPort"].toIntOrNull()?.let { b.setMmsProxyPort(it) }
-        val mvno = p.int("mvnoType", -1)
-        if (mvno >= 0) b.setMvnoType(mvno)
         if (Build.VERSION.SDK_INT >= 29) p["carrierId"].toIntOrNull()?.let { b.setCarrierId(it) }
         if (Build.VERSION.SDK_INT >= 33) {
             p["profileId"].toIntOrNull()?.let { b.setProfileId(it) }

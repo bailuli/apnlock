@@ -2,6 +2,7 @@ package com.wap.apnlock.ui
 
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
@@ -78,7 +79,19 @@ class EditActivity : BaseActivity() {
         profile = existing ?: Profile().apply { json.put("protocol", 2); json.put("roamingProtocol", 2) }
         findViewById<TextView>(R.id.pageTitle).text = if (existing == null) "新建 APN" else "编辑 APN"
 
-        for ((key, id) in texts) findViewById<EditText>(id).setText(profile[key])
+        val sim = Controller.simNumeric(this)
+        if (existing == null && sim.length >= 5) { // 按当前 SIM 卡预填
+            profile["mcc"] = sim.take(3)
+            profile["mnc"] = sim.drop(3)
+        }
+        findViewById<TextView>(R.id.advancedNote).text =
+            "当前授权：${Controller.mode(this)?.title ?: "未授权"}。设备所有者 / Dhizuku 模式由系统接口写入；Shizuku / Root 模式写入后会核对，不支持的项目会提示。"
+        for ((key, id) in texts) {
+            val input = findViewById<EditText>(id)
+            input.setText(profile[key])
+            val label = (input.parent as ViewGroup).getChildAt(0) as TextView
+            input.setOnFocusChangeListener { _, focused -> Ios.tint(label, if (focused) R.color.blue else R.color.label) }
+        }
         single("authType", R.id.auth, R.id.authRow, "认证类型", authOptions, profile.int("authType"))
         single("protocol", R.id.protocol, R.id.protocolRow, "APN 协议", protocolOptions, profile.int("protocol"))
         single("roamingProtocol", R.id.roaming, R.id.roamingRow, "APN 漫游协议", protocolOptions, profile.int("roamingProtocol"))
@@ -99,6 +112,7 @@ class EditActivity : BaseActivity() {
         fun show(i: Int) {
             selected[key] = i
             view.text = options[i].first
+            Ios.fadeIn(view)
         }
         show(value.coerceIn(options.indices))
         val open = View.OnClickListener {
@@ -118,6 +132,7 @@ class EditActivity : BaseActivity() {
             Ios.picker(this, title, options, checked, true) { chosen ->
                 // 保留列表之外的自定义类型
                 view.text = (chosen.sorted().map { known[it] } + current.filterNot { it in known }).joinToString(",")
+                Ios.fadeIn(view)
             }
         }
         view.setOnClickListener(open)
@@ -142,7 +157,7 @@ class EditActivity : BaseActivity() {
         lifecycleScope.launch {
             Controller.apply(this@EditActivity, edited)
                 .onSuccess {
-                    if (it.isNotEmpty()) toast("系统不支持，已跳过：${it.joinToString("、")}")
+                    if (it.isNotEmpty()) toast(it.joinToString("\n"))
                     finish()
                 }
                 .onFailure {

@@ -40,11 +40,12 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
         run("content", "insert", "--uri", preferUri(sub), "--bind", "apn_id:i:$id")
     }
 
-    /** 返回系统不支持、被跳过的高级选项 */
+    /** 返回需要告诉用户的提示 */
     suspend fun apply(p: Profile): List<String> {
         restore() // 先撤销上一次的改动
         val where = "name=${sql(p.name)} AND apn=${sql(p["apn"])} AND numeric=${sql(p.numeric)}"
-        val before = ids(where).toSet()
+        // 系统判重不看名称，相同内容会合并进旧条目，所以要记下该运营商下的全部旧 id
+        val before = ids("numeric=${sql(p.numeric)}").toSet()
         val journal = JSONObject().put("sub", subId).put("where", where)
         preferredId(subId)?.let { journal.put("previous", it) }
         store.shellJournal = journal
@@ -63,8 +64,7 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
         bind("authtype", p.int("authType").toString(), "i")
         bind("protocol", protocol(p.int("protocol")))
         bind("roaming_protocol", protocol(p.int("roamingProtocol")))
-        for ((key, col) in listOf("user" to "user", "pass" to "password", "proxy" to "proxy", "port" to "port",
-            "mmsc" to "mmsc", "mmsProxy" to "mmsproxy", "mmsPort" to "mmsport")) {
+        for ((key, col) in listOf("user" to "user", "pass" to "password") + textColumns.map { it.first to it.second }) {
             if (p[key].isNotEmpty()) bind(col, p[key])
         }
         val mvno = listOf("spn", "imsi", "gid", "iccid").getOrNull(p.int("mvnoType", -1))
@@ -78,10 +78,16 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
         bind("carrier_enabled", "1", "i")
         run(*args.toTypedArray())
 
-        val id = ids(where).filterNot { it in before }.maxByOrNull { it.toLong() }
-            ?: error("APN 未写入，当前系统可能禁止此操作")
-        store.shellJournal = journal.put("inserted", id)
-        val skipped = writeOptional(id, p)
+        val matches = ids(where)
+        val inserted = matches.filterNot { it in before }.maxByOrNull { it.toLong() }
+        val id = inserted ?: matches.maxByOrNull { it.toLong() }
+            ?: error("APN 未写入，当前系统可能禁止此操作。请导出诊断日志")
+        val notes = mutableListOf<String>()
+        if (inserted != null) store.shellJournal = journal.put("inserted", inserted)
+        else notes += "系统里已有相同的 APN，已直接切换到它，没有新增"
+
+        val failed = verifyFields(id, p, inserted != null)
+        if (failed.isNotEmpty()) notes += "以下项目没有写入成功：${failed.joinToString("、")}"
 
         if (lock) {
             val others = ids("numeric=${sql(p.numeric)} AND carrier_enabled=1 AND _id!=$id")
@@ -90,26 +96,43 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
         }
         prefer(id, subId)
         check(preferredId(subId) == id) { "APN 已添加，但系统没有切换过去（请检查 MCC/MNC 是否与 SIM 卡一致）" }
-        return skipped
+        return notes
     }
 
-    /** 这些列随系统版本而异，逐项写入，失败不影响启用 */
-    private suspend fun writeOptional(id: String, p: Profile): List<String> {
-        suspend fun set(col: String, value: Int) =
-            shell.exec("content", "update", "--uri", base, "--bind", "$col:i:$value", "--where", "_id=$id").ok
+    private val textColumns = listOf(
+        Triple("proxy", "proxy", "代理"), Triple("port", "port", "代理端口"), Triple("mmsc", "mmsc", "MMSC"),
+        Triple("mmsProxy", "mmsproxy", "彩信代理"), Triple("mmsPort", "mmsport", "彩信端口")
+    )
 
-        val skipped = mutableListOf<String>()
+    private suspend fun column(id: String, col: String): String? {
+        val r = shell.exec("content", "query", "--uri", base, "--projection", col, "--where", "_id=$id")
+        return if (r.ok && r.out.contains("$col=")) r.out.substringAfter("$col=").trim() else null
+    }
+
+    /** 写完逐项读回核对，不一致时补写一次（只改本应用新增的条目）。返回仍不一致的项目 */
+    private suspend fun verifyFields(id: String, p: Profile, own: Boolean): List<String> {
+        val wanted = mutableListOf<Triple<String, String, String>>() // 列名、值、显示名
+        for ((key, col, label) in textColumns) if (p[key].isNotEmpty()) wanted += Triple(col, p[key], label)
+        val mask = DpmApn.networkMask(p["networkType"])
+        if (mask != 0) wanted += Triple("network_type_bitmask", mask.toString(), "承载网络类型")
         for ((key, col, label) in listOf(
             Triple("profileId", "profile_id", "Profile ID"), Triple("carrierId", "carrier_id", "Carrier ID"),
             Triple("mtu4", "mtu_v4", "IPv4 MTU"), Triple("mtu6", "mtu_v6", "IPv6 MTU")
-        )) {
-            val value = p[key].toIntOrNull() ?: continue
-            // 旧系统没有 mtu_v4，退回 mtu
-            if (!set(col, value) && !(col == "mtu_v4" && set("mtu", value))) skipped += label
+        )) p[key].toIntOrNull()?.let { wanted += Triple(col, it.toString(), label) }
+        if (p.bool("persistent")) wanted += Triple("modem_cognitive", "1", "永久驻留")
+        if (p.bool("alwaysOn")) wanted += Triple("always_on", "1", "始终保持连接")
+
+        val failed = mutableListOf<String>()
+        for ((col, value, label) in wanted) {
+            var actual = column(id, col)
+            if (actual != value && own) {
+                val type = if (value.toIntOrNull() != null && col !in setOf("port", "mmsport")) "i" else "s"
+                shell.exec("content", "update", "--uri", base, "--bind", "$col:$type:$value", "--where", "_id=$id")
+                actual = column(id, col)
+            }
+            if (actual != value) failed += label
         }
-        if (p.bool("persistent") && !set("modem_cognitive", 1)) skipped += "永久驻留"
-        if (p.bool("alwaysOn") && !set("always_on", 1)) skipped += "始终保持连接"
-        return skipped
+        return failed
     }
 
     suspend fun restore() {
