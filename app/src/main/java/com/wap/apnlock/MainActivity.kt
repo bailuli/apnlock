@@ -141,7 +141,7 @@ class MainActivity : BaseActivity() {
             }))
             findViewById<TextView>(R.id.statusDetail).text =
                 if (mode == null) "点这里选择授权方式"
-                else "授权：${mode.title}${if (mode == Mode.SHIZUKU) "（可能被系统切回，锁定请用 Dhizuku）" else ""}\n系统当前：${effective ?: if (mode == Mode.DO || mode == Mode.DHIZUKU) "系统默认" else "读取不到"}"
+                else "授权：${mode.title}${if (mode == Mode.SHIZUKU) "（可能被系统切回，可开排他锁定或用 Dhizuku）" else ""}\n系统当前：${effective ?: if (mode == Mode.DO || mode == Mode.DHIZUKU) "系统默认" else "读取不到"}"
             findViewById<View>(R.id.restore).visibility =
                 if (store.activeMode != null) View.VISIBLE else View.GONE
         }

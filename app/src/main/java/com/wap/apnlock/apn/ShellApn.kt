@@ -45,6 +45,9 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
 
     /** 返回需要告诉用户的提示 */
     suspend fun apply(p: Profile): List<String> {
+        val sig = "${p.json}|$subId|$lock"
+        // 配置没变且条目还在时只需重新选中，省掉删除和写入
+        if (store.shellJournal.optString("sig") == sig && reprefer()) return emptyList()
         restore() // 先撤销上一次的改动
         val where = "name=${sql(p.name)} AND apn=${sql(p["apn"])} AND numeric=${sql(p.numeric)}"
         // 系统判重不看名称，相同内容会合并进旧条目，所以要记下该运营商下的全部旧 id
@@ -81,7 +84,9 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
         bind("carrier_enabled", "1", "i")
         // user_editable 参与系统判重：设为 0 可避免合并进系统预置条目
         bind("user_editable", "0", "i")
-        run(*args.toTypedArray())
+        // 进阶项直接随写入带上；系统不认识这些列时去掉后重试
+        val extras = advanced(p).flatMap { (col, value, _) -> listOf("--bind", "$col:i:$value") }
+        if (extras.isEmpty() || !shell.exec(*(args + extras).toTypedArray()).ok) run(*args.toTypedArray())
 
         val matches = ids(where)
         val inserted = matches.filterNot { it in before }.maxByOrNull { it.toLong() }
@@ -95,12 +100,17 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
         if (failed.isNotEmpty()) notes += "以下项目没有写入成功：${failed.joinToString("、")}"
 
         if (lock) {
-            val others = ids("numeric=${sql(p.numeric)} AND carrier_enabled=1 AND _id!=$id")
+            val others = internetApns("numeric=${sql(p.numeric)} AND carrier_enabled=1 AND _id!=$id")
             store.shellJournal = journal.put("disabled", JSONArray(others))
-            if (others.isNotEmpty()) setEnabled(others, false)
+            if (others.isNotEmpty()) {
+                setEnabled(others, false)
+                if (internetApns("_id IN (${others.joinToString(",")}) AND carrier_enabled=1").isNotEmpty())
+                    notes += "系统没有允许停用其他 APN，排他锁定未生效"
+            }
         }
         prefer(id, subId)
         check(preferredId(subId) == id) { "APN 已添加，但系统没有切换过去（请检查 MCC/MNC 是否与 SIM 卡一致）" }
+        if (failed.isEmpty()) store.shellJournal = journal.put("sig", sig)
         return notes
     }
 
@@ -114,30 +124,56 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
         return if (r.ok && r.out.contains("$col=")) r.out.substringAfter("$col=").trim() else null
     }
 
-    /** 写完逐项读回核对，不一致时补写一次（只改本应用新增的条目）。返回仍不一致的项目 */
+    private fun advanced(p: Profile): List<Triple<String, String, String>> {
+        val list = mutableListOf<Triple<String, String, String>>()
+        for ((key, col, label) in listOf(
+            Triple("profileId", "profile_id", "Profile ID"), Triple("carrierId", "carrier_id", "Carrier ID"),
+            Triple("mtu4", "mtu_v4", "IPv4 MTU"), Triple("mtu6", "mtu_v6", "IPv6 MTU")
+        )) p[key].toIntOrNull()?.let { list += Triple(col, it.toString(), label) }
+        if (p.bool("persistent")) list += Triple("modem_cognitive", "1", "永久驻留")
+        if (p.bool("alwaysOn")) list += Triple("always_on", "1", "始终保持连接")
+        return list
+    }
+
+    /** 只挑能上网的条目，IMS（通话）、紧急呼叫、彩信专用条目不动 */
+    private suspend fun internetApns(where: String): List<String> {
+        val out = run("content", "query", "--uri", base, "--projection", "_id:type", "--where", where)
+        return out.lineSequence().mapNotNull { line ->
+            val id = Regex("_id=(\\d+)").find(line)?.groupValues?.get(1) ?: return@mapNotNull null
+            val types = line.substringAfter("type=", "").trim().lowercase().split(",")
+            id.takeIf { "ims" !in types && "emergency" !in types && types.any { it in listOf("default", "*", "", "null") } }
+        }.toList()
+    }
+
+    /** 一条命令读回多列；系统不认识某列时逐列读取 */
+    private suspend fun columns(id: String, cols: List<String>): Map<String, String> {
+        suspend fun query(list: List<String>): Map<String, String>? {
+            val r = shell.exec("content", "query", "--uri", base, "--projection", list.joinToString(":"), "--where", "_id=$id")
+            val line = r.out.lineSequence().firstOrNull { it.startsWith("Row:") }
+            return if (r.ok && line != null) parseRow(line, list).mapValues { it.value.trim() } else null
+        }
+        return query(cols) ?: cols.flatMap { query(listOf(it))?.toList().orEmpty() }.toMap()
+    }
+
+    /** 写完读回核对，不一致时补写（只改本应用新增的条目）。返回仍不一致的项目 */
     private suspend fun verifyFields(id: String, p: Profile, own: Boolean): List<String> {
         val wanted = mutableListOf<Triple<String, String, String>>() // 列名、值、显示名
         for ((key, col, label) in textColumns) if (p[key].isNotEmpty()) wanted += Triple(col, p[key], label)
         val mask = DpmApn.networkMask(p["networkType"])
         if (mask != 0) wanted += Triple("network_type_bitmask", mask.toString(), "承载网络类型")
-        for ((key, col, label) in listOf(
-            Triple("profileId", "profile_id", "Profile ID"), Triple("carrierId", "carrier_id", "Carrier ID"),
-            Triple("mtu4", "mtu_v4", "IPv4 MTU"), Triple("mtu6", "mtu_v6", "IPv6 MTU")
-        )) p[key].toIntOrNull()?.let { wanted += Triple(col, it.toString(), label) }
-        if (p.bool("persistent")) wanted += Triple("modem_cognitive", "1", "永久驻留")
-        if (p.bool("alwaysOn")) wanted += Triple("always_on", "1", "始终保持连接")
+        wanted += advanced(p)
+        if (wanted.isEmpty()) return emptyList()
 
-        val failed = mutableListOf<String>()
-        for ((col, value, label) in wanted) {
-            var actual = column(id, col)
-            if (actual != value && own) {
+        var actual = columns(id, wanted.map { it.first })
+        val wrong = wanted.filter { actual[it.first] != it.second }
+        if (own && wrong.isNotEmpty()) {
+            for ((col, value, _) in wrong) {
                 val type = if (value.toIntOrNull() != null && col !in setOf("port", "mmsport")) "i" else "s"
                 shell.exec("content", "update", "--uri", base, "--bind", "$col:$type:${escape(value)}", "--where", "_id=$id")
-                actual = column(id, col)
             }
-            if (actual != value) failed += label
+            actual = columns(id, wanted.map { it.first })
         }
-        return failed
+        return wanted.filter { actual[it.first] != it.second }.map { it.third }
     }
 
     /** 只把首选项指回本应用写入的条目，不重新插入 */

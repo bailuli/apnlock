@@ -46,7 +46,8 @@ object Controller {
 
     private fun dpm(c: Context, m: Mode) = if (m == Mode.DO) DpmApn.native(c) else DpmApn.dhizuku(c)
     private fun shell(c: Context, m: Mode) =
-        ShellApn(c, if (m == Mode.ROOT) RootShell else ShizukuShell, m == Mode.ROOT)
+        ShellApn(c, if (m == Mode.ROOT) RootShell else ShizukuShell,
+            m == Mode.ROOT || Store(c).exclusive)
 
     private suspend fun <T> locked(block: suspend () -> T): Result<T> = withContext(Dispatchers.IO) {
         mutex.withLock { runCatching { block() }.onFailure { DiagLog.error("操作", it) } }
@@ -169,6 +170,19 @@ object Controller {
         } finally {
             DiagLog.quiet = false
         }
+    }
+
+    suspend fun status(c: Context) = locked {
+        val store = Store(c)
+        val m = mode(c)
+        val name = runCatching {
+            c.getSystemService(TelephonyManager::class.java).createForSubscriptionId(subId(c)).simOperatorName
+        }.getOrDefault("")
+        val now = m?.let { if (it.canLock) dpm(c, it).effective() else shell(c, it).effective() }
+        val disabled = store.shellJournal.optJSONArray("disabled")?.length() ?: 0
+        "授权：${m?.title ?: "不可用"}\nSIM：$name ${simNumeric(c)}（subId ${subId(c)}）\n" +
+            "当前 APN：${now ?: "系统默认或读取不到"}\n本应用停用的 APN：$disabled 个\n" +
+            "守护：${if (store.guard) "开" else "关"}"
     }
 
     suspend fun readSystem(c: Context) = locked {

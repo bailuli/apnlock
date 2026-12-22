@@ -52,6 +52,11 @@ class Store(context: Context) {
         get() = p.getInt("sim_slot", 0)
         set(v) { p.edit().putInt("sim_slot", v).apply() }
 
+    /** Shizuku 模式下停用其他可上网的 APN */
+    var exclusive: Boolean
+        get() = p.getBoolean("exclusive", false)
+        set(v) { p.edit().putBoolean("exclusive", v).apply() }
+
     var guard: Boolean
         get() = p.getBoolean("guard", false)
         set(v) { p.edit().putBoolean("guard", v).apply() }

@@ -32,6 +32,7 @@ import com.wap.apnlock.apn.Mode
 import com.wap.apnlock.apn.RootShell
 import com.wap.apnlock.apn.ShizukuShell
 import com.wap.apnlock.core.AppLock
+import com.wap.apnlock.core.NetTest
 import com.wap.apnlock.core.Profile
 import com.wap.apnlock.core.Store
 import kotlinx.coroutines.launch
@@ -108,6 +109,8 @@ class SettingsFragment : Fragment() {
             } else GuardService.sync(host)
         }
         click(R.id.sim) { chooseSim() }
+        findViewById<SpringSwitch>(R.id.exclusive).setOnClickListener { v -> setExclusive((v as SpringSwitch).isChecked) }
+        click(R.id.status) { diagnose() }
         click(R.id.tile) { addTile() }
         click(R.id.scan) {
             (host.application as App).expectingResult = true
@@ -189,6 +192,7 @@ class SettingsFragment : Fragment() {
             isChecked = Controller.networkSettingsBlocked(host)
         }
         findViewById<SpringSwitch>(R.id.guard).isChecked = store.guard
+        findViewById<SpringSwitch>(R.id.exclusive).isChecked = store.exclusive
         findViewById<TextView>(R.id.sim).text = "使用哪张卡：${simNames[store.simSlot]}"
         findViewById<TextView>(R.id.password).text = if (AppLock.enabled(host)) "修改或关闭应用密码" else "设置应用密码"
     }
@@ -210,6 +214,26 @@ class SettingsFragment : Fragment() {
                 store.simSlot = chosen.first()
                 render()
             }
+        }
+    }
+
+    private fun setExclusive(on: Boolean) {
+        lifecycleScope.launch {
+            if (store.activeMode == Mode.SHIZUKU.name) {
+                val r = Controller.restore(host)
+                if (r.isFailure) { alert("无法切换", r.exceptionOrNull()?.message ?: ""); render(); return@launch }
+                toast("已恢复默认 APN，请重新启用配置")
+            }
+            store.exclusive = on
+            render()
+        }
+    }
+
+    private fun diagnose() {
+        toast("正在检查，请稍候")
+        lifecycleScope.launch {
+            val info = Controller.status(host).getOrElse { "读取失败：${it.message}" }
+            alert("状态诊断", "$info\n网络：${NetTest.run(host)}")
         }
     }
 
