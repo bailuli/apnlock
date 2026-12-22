@@ -15,4 +15,5 @@
     <color name="glassTint">#FFFFFF</color>
     <color name="pill">#12000000</color>
     <color name="pillEdge">#80FFFFFF</color>
+    <color name="glassEdge">#12000000</color>
 </resources>

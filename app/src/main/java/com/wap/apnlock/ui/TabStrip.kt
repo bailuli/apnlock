@@ -59,7 +59,7 @@ class TabStrip(context: Context, attrs: AttributeSet?) : FrameLayout(context, at
             val color = context.getColor(if (i == index) R.color.blue else R.color.label)
             t.setTextColor(color)
             t.compoundDrawables[1]?.mutate()?.setTint(color)
-            Spring.scale(t, if (i == index && pill.scaleX > 1.02f) 1.12f else 1f)
+            Spring.scale(t, if (i == index && pill.scaleX > 1.02f) 1.1f else 1f)
         }
     }
 
@@ -75,7 +75,7 @@ class TabStrip(context: Context, attrs: AttributeSet?) : FrameLayout(context, at
         super.onLayout(changed, l, t, r, b)
         val w = tabWidth()
         pill.layout(paddingLeft, paddingTop, paddingLeft + w, height - paddingBottom)
-        pill.translationX = (selected * w).toFloat()
+        if (changed) pill.translationX = (selected * w).toFloat()
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent) = true
@@ -89,13 +89,11 @@ class TabStrip(context: Context, attrs: AttributeSet?) : FrameLayout(context, at
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 parent.requestDisallowInterceptTouchEvent(true)
-                Spring.scale(pill, 1.12f, 0.6f)
+                Spring.scale(pill, 1.06f, 0.6f)
                 Spring.to(pill, DynamicAnimation.TRANSLATION_X, x, 0.75f)
                 paint(index)
             }
             MotionEvent.ACTION_UP -> {
-                pill.scaleX = 1f
-                pill.scaleY = 1f
                 Spring.scale(pill, 1f, 0.35f)
                 select(index)
             }

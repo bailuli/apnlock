@@ -6,14 +6,20 @@ import android.view.View
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
+import java.util.WeakHashMap
 
 object Spring {
+    private val running = WeakHashMap<View, MutableMap<DynamicAnimation.ViewProperty, SpringAnimation>>()
+
     fun to(view: View, property: DynamicAnimation.ViewProperty, target: Float, damping: Float = 0.5f) {
-        SpringAnimation(view, property, target).apply {
-            spring.dampingRatio = damping
-            spring.stiffness = SpringForce.STIFFNESS_MEDIUM
-            start()
+        // 同一视图同一属性只保留一个动画，避免多个弹簧互相抢
+        val all = running.getOrPut(view) { mutableMapOf() }
+        val a = all.getOrPut(property) {
+            SpringAnimation(view, property).apply { spring = SpringForce() }
         }
+        a.spring.dampingRatio = damping
+        a.spring.stiffness = SpringForce.STIFFNESS_MEDIUM
+        a.animateToFinalPosition(target)
     }
 
     fun scale(view: View, s: Float, damping: Float = 0.45f) {

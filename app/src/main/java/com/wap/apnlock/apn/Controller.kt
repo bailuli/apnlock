@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 enum class Mode(val title: String, val desc: String) {
     DO("设备所有者", "可强制锁定，重启后有效。推荐"),
     DHIZUKU("Dhizuku", "通过 Dhizuku 代理，可强制锁定"),
-    SHIZUKU("Shizuku", "仅切换 APN，用户仍可在系统设置里改回"),
+    SHIZUKU("Shizuku", "仅切换 APN，可能被系统切回默认。锁定请用 Dhizuku"),
     ROOT("Root", "修改系统 APN 库，并停用同运营商其他 APN");
 
     val canLock get() = this == DO || this == DHIZUKU
@@ -52,10 +52,21 @@ object Controller {
         mutex.withLock { runCatching { block() }.onFailure { DiagLog.error("操作", it) } }
     }
 
+    /** 设置里选定的卡；没插卡时回落到默认数据卡 */
+    fun subId(c: Context): Int {
+        val slot = Store(c).simSlot - 1
+        val chosen = if (slot < 0) null else runCatching {
+            if (Build.VERSION.SDK_INT >= 34) SubscriptionManager.getSubscriptionId(slot)
+            else (SubscriptionManager::class.java.getMethod("getSubId", Int::class.javaPrimitiveType)
+                .invoke(null, slot) as IntArray?)?.firstOrNull()
+        }.getOrNull()
+        return chosen?.takeIf { it >= 0 } ?: SubscriptionManager.getDefaultDataSubscriptionId()
+    }
+
     /** 当前 SIM 卡的 MCC+MNC */
     fun simNumeric(c: Context): String = runCatching {
         c.getSystemService(TelephonyManager::class.java)
-            .createForSubscriptionId(SubscriptionManager.getDefaultDataSubscriptionId()).simOperator
+            .createForSubscriptionId(subId(c)).simOperator
     }.getOrDefault("")
 
     suspend fun report(c: Context): String = withContext(Dispatchers.IO) {
@@ -75,7 +86,7 @@ object Controller {
                     "选择=${store.mode} 当前=${mode(c)} 启用时=${store.activeMode}\n" +
                         Mode.values().joinToString(" ") { "$it=${available(c, it)}" }
                 }
-                part("SIM") { "numeric=$sim subId=${SubscriptionManager.getDefaultDataSubscriptionId()}" }
+                part("SIM") { "numeric=$sim subId=${subId(c)} 卡槽设置=${store.simSlot}" }
                 part("启用的配置") {
                     val p = store.find(store.activeId) ?: return@part "无"
                     val json = org.json.JSONObject(p.json.toString())
@@ -88,7 +99,7 @@ object Controller {
                 if (shellMode != null) {
                     val sh: Shell = if (shellMode == Mode.ROOT) RootShell else ShizukuShell
                     val cols = "_id:name:apn:numeric:type:protocol:proxy:port:mmsc:mmsproxy:mmsport:carrier_enabled:sub_id"
-                    val id = SubscriptionManager.getDefaultDataSubscriptionId()
+                    val id = subId(c)
                     part("首选 APN") {
                         sh.exec("content", "query", "--uri", "content://telephony/carriers/preferapn/subId/$id", "--projection", cols).out
                     }
@@ -118,6 +129,7 @@ object Controller {
             if (p.int("mvnoType", -1) >= 0) listOf("虚拟运营商设置在此模式下不写入") else emptyList()
         } else shell(c, m).apply(p)
         store.activeId = p.id
+        store.lastId = p.id
         skipped
     }
 
@@ -136,6 +148,27 @@ object Controller {
     suspend fun effective(c: Context) = locked {
         val m = mode(c) ?: return@locked null
         if (m.canLock) dpm(c, m).effective() else shell(c, m).effective()
+    }
+
+    /** 后台守护用：返回 null 表示正常，否则返回做了什么 */
+    suspend fun guardCheck(c: Context, fix: Boolean): Result<Boolean> = locked {
+        val store = Store(c)
+        val p = store.find(store.activeId) ?: return@locked true
+        val m = mode(c) ?: error("授权不可用（重启后请先启动 Shizuku）")
+        DiagLog.quiet = true
+        try {
+            val now = if (m.canLock) dpm(c, m).effective() else shell(c, m).effective()
+            val ok = if (m.canLock) now != null else now == "${p.name} (${p["apn"]})"
+            if (!ok) DiagLog.add("守护：发现 APN 变为 $now")
+            if (!ok && fix) {
+                if (m.canLock) dpm(c, m).apply(p)
+                else if (!shell(c, m).reprefer()) shell(c, m).apply(p)
+                DiagLog.add("守护：已切回 ${p.name}")
+            }
+            ok
+        } finally {
+            DiagLog.quiet = false
+        }
     }
 
     suspend fun readSystem(c: Context) = locked {

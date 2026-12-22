@@ -11,6 +11,8 @@ import java.util.Locale
 object DiagLog {
     private const val LIMIT = 300_000L
     private var file: File? = null
+    /** 守护轮询时不记录成功的查询 */
+    @Volatile var quiet = false
 
     fun init(context: Context) {
         file = File(context.filesDir, "diag.log")
@@ -31,6 +33,7 @@ object DiagLog {
 
     /** 记录一条系统命令及其结果 */
     fun command(who: String, argv: Array<out String>, code: Int, out: String) {
+        if (quiet && argv.getOrNull(1) == "query" && code == 0) return
         val secrets = argv.filter { it.startsWith("user:s:") || it.startsWith("password:s:") }
             .map { it.substringAfter(":s:") }.filter { it.isNotEmpty() }
         val line = argv.joinToString(" ") {

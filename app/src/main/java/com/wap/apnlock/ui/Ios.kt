@@ -30,10 +30,10 @@ object Ios {
     fun glass(a: Activity, view: LiquidGlassView, source: ViewGroup, radius: Int = 27, press: Boolean = true) {
         view.setCornerRadius(dp(a, radius).toFloat())
         view.foreground = GradientDrawable().apply {
-            setStroke(dp(a, 1), a.getColor(R.color.pillEdge))
+            setStroke(dp(a, 1), a.getColor(R.color.glassEdge))
             cornerRadius = dp(a, radius).toFloat()
         }
-        view.elevation = dp(a, 8).toFloat()
+        view.elevation = 0f // 阴影会被父布局裁出方形边界
         view.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(v: View, o: Outline) =
                 o.setRoundRect(0, 0, v.width, v.height, dp(a, radius).toFloat())
@@ -124,7 +124,7 @@ object Ios {
     /** ok 返回 false 时弹窗保持打开 */
     fun alert(
         a: Activity, title: String, message: String = "", okText: String = "好", cancelText: String? = null,
-        input: EditText? = null, cancelable: Boolean = true, onCancel: () -> Unit = {}, ok: () -> Boolean = { true }
+        input: EditText? = null, cancelable: Boolean = true, onCancel: () -> Unit = {}, custom: View? = null, ok: () -> Boolean = { true }
     ): Dialog {
         val box = card(a)
         lateinit var d: Dialog
@@ -141,6 +141,9 @@ object Ios {
             box.addView(ScrollView(a).apply { addView(msg) }, LinearLayout.LayoutParams(-1, 0, 1f).apply {
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
             })
+        }
+        custom?.let {
+            box.addView(it, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(a, 20), 0, dp(a, 20), dp(a, 8)) })
         }
         input?.let {
             it.setTextColor(a.getColor(R.color.label))

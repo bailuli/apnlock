@@ -10,7 +10,11 @@ import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import com.wap.apnlock.apn.Controller
 import com.wap.apnlock.apn.Mode
+import com.wap.apnlock.core.NetTest
 import com.wap.apnlock.core.Profile
+import com.wap.apnlock.service.GuardService
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import com.wap.apnlock.core.Store
 import com.wap.apnlock.ui.BaseActivity
 import com.wap.apnlock.ui.EditActivity
@@ -39,6 +43,8 @@ class MainActivity : BaseActivity() {
         findViewById<View>(R.id.restore).setOnClickListener {
             operate("已恢复系统默认 APN") { Controller.restore(this) }
         }
+        findViewById<View>(R.id.netTest).setOnClickListener { testNetwork(0) }
+        GuardService.sync(this)
         Shizuku.addBinderReceivedListenerSticky(binderListener)
         if (!store.agreed) showDisclaimer()
     }
@@ -72,8 +78,12 @@ class MainActivity : BaseActivity() {
         val show = if (index == 0) home else settings
         home.visibility = if (index == 0) View.VISIBLE else View.GONE
         settings.visibility = if (index == 1) View.VISIBLE else View.GONE
+        home.animate().cancel()
+        settings.animate().cancel()
+        home.translationX = 0f
+        settings.translationX = 0f
         show.translationX = (if (index == 0) -1 else 1) * 40 * resources.displayMetrics.density
-        show.alpha = 0f
+        show.alpha = 0.35f
         show.animate().translationX(0f).alpha(1f).setDuration(240).start()
         findViewById<View>(R.id.addGlass).visibility = if (index == 0) View.VISIBLE else View.INVISIBLE
         if (index == 0) refresh()
@@ -83,6 +93,19 @@ class MainActivity : BaseActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt("tab", tab)
+    }
+
+    private var testing: Job? = null
+
+    private fun testNetwork(wait: Long) {
+        val result = findViewById<TextView>(R.id.netResult)
+        result.visibility = View.VISIBLE
+        result.text = "正在测试网络…"
+        testing?.cancel()
+        testing = lifecycleScope.launch {
+            delay(wait) // 切换后等数据重新连接
+            result.text = NetTest.run(this@MainActivity)
+        }
     }
 
     private fun showDisclaimer() {
@@ -118,7 +141,7 @@ class MainActivity : BaseActivity() {
             }))
             findViewById<TextView>(R.id.statusDetail).text =
                 if (mode == null) "点这里选择授权方式"
-                else "授权：${mode.title}\n系统当前：${effective ?: if (mode == Mode.DO || mode == Mode.DHIZUKU) "系统默认" else "读取不到"}"
+                else "授权：${mode.title}${if (mode == Mode.SHIZUKU) "（可能被系统切回，锁定请用 Dhizuku）" else ""}\n系统当前：${effective ?: if (mode == Mode.DO || mode == Mode.DHIZUKU) "系统默认" else "读取不到"}"
             findViewById<View>(R.id.restore).visibility =
                 if (store.activeMode != null) View.VISIBLE else View.GONE
         }
@@ -143,7 +166,7 @@ class MainActivity : BaseActivity() {
             text = if (active) "重新应用" else "启用"
             isEnabled = !busy
             setOnClickListener {
-                operate("已启用 ${p.name}") { Controller.apply(this@MainActivity, p) }
+                operate("已启用 ${p.name}", true) { Controller.apply(this@MainActivity, p) }
             }
         }
         Spring.press(v.findViewById(R.id.use), pressed = 0.88f)
@@ -153,7 +176,7 @@ class MainActivity : BaseActivity() {
         return v
     }
 
-    private fun operate(success: String, op: suspend () -> Result<*>) {
+    private fun operate(success: String, test: Boolean = false, op: suspend () -> Result<*>) {
         if (busy) return
         busy = true
         findViewById<View>(R.id.progress).visibility = View.VISIBLE
@@ -164,6 +187,7 @@ class MainActivity : BaseActivity() {
             findViewById<View>(R.id.progress).visibility = View.GONE
             result.onSuccess {
                 val notes = (it as? List<*>).orEmpty()
+                if (test) testNetwork(4000)
                 if (notes.isEmpty()) toast(success)
                 else alert(success, notes.joinToString("\n"))
             }

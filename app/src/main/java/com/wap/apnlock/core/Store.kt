@@ -47,6 +47,19 @@ class Store(context: Context) {
         get() = runCatching { JSONObject(p.getString("shell_journal", "{}")!!) }.getOrDefault(JSONObject())
         set(v) { p.edit().putString("shell_journal", v.toString()).commit() }
 
+    /** 0 跟随默认数据卡，1 卡一，2 卡二 */
+    var simSlot: Int
+        get() = p.getInt("sim_slot", 0)
+        set(v) { p.edit().putInt("sim_slot", v).apply() }
+
+    var guard: Boolean
+        get() = p.getBoolean("guard", false)
+        set(v) { p.edit().putBoolean("guard", v).apply() }
+
+    var lastId: String?
+        get() = p.getString("last_id", null)
+        set(v) { p.edit().putString("last_id", v).apply() }
+
     var agreed: Boolean
         get() = p.getBoolean("agreed", false)
         set(v) { p.edit().putBoolean("agreed", v).apply() }

@@ -104,6 +104,8 @@ class EditActivity : BaseActivity() {
         findViewById<View>(R.id.save).setOnClickListener { save() }
         findViewById<View>(R.id.template).setOnClickListener { chooseTemplate() }
         findViewById<View>(R.id.deleteGroup).visibility = if (existing == null) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.shareGroup).visibility = if (existing == null) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.share).setOnClickListener { existing?.let { Share.show(this, it) } }
         findViewById<View>(R.id.delete).setOnClickListener { delete() }
     }
 

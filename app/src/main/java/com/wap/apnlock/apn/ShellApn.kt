@@ -16,7 +16,7 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
     private val store = Store(context)
     private val base = "content://telephony/carriers"
 
-    private val subId = SubscriptionManager.getDefaultDataSubscriptionId()
+    private val subId = Controller.subId(context)
     private fun preferUri(sub: Int) =
         if (sub != SubscriptionManager.INVALID_SUBSCRIPTION_ID) "$base/preferapn/subId/$sub" else "$base/preferapn"
 
@@ -138,6 +138,15 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
             if (actual != value) failed += label
         }
         return failed
+    }
+
+    /** 只把首选项指回本应用写入的条目，不重新插入 */
+    suspend fun reprefer(): Boolean {
+        val j = store.shellJournal
+        val id = j.optString("inserted")
+        if (!id.matches(Regex("\\d+")) || id !in ids("_id=$id AND ${j.optString("where")}")) return false
+        prefer(id, j.optInt("sub", subId))
+        return preferredId(subId) == id
     }
 
     suspend fun restore() {

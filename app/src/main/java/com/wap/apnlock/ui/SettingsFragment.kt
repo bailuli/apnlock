@@ -1,6 +1,15 @@
 package com.wap.apnlock.ui
 
+import android.Manifest
+import android.app.StatusBarManager
 import android.content.ClipData
+import android.content.ComponentName
+import android.graphics.drawable.Icon
+import android.os.Build
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import com.wap.apnlock.service.ApnTileService
+import com.wap.apnlock.service.GuardService
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -37,6 +46,18 @@ class SettingsFragment : Fragment() {
     private fun alert(title: String, msg: String) = host.alert(title, msg)
     private fun confirm(title: String, msg: String, action: () -> Unit) = host.confirm(title, msg, action)
     private lateinit var store: Store
+
+    private val notifyPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) toast("没有通知权限，守护状态不会显示")
+        GuardService.sync(host)
+    }
+    private val scanner = registerForActivityResult(ScanContract()) { result ->
+        result.contents?.let { importText(it) }
+    }
+    private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) runCatching { Share.decode(host, uri) }
+            .onSuccess { importText(it) }.onFailure { alert("识别失败", "图片里没有找到二维码") }
+    }
 
     private val shizukuListener = Shizuku.OnRequestPermissionResultListener { _, result ->
         host.runOnUiThread {
@@ -79,6 +100,29 @@ class SettingsFragment : Fragment() {
             }
         }
         click(R.id.password) { passwordDialog() }
+        findViewById<SpringSwitch>(R.id.guard).setOnClickListener { v ->
+            store.guard = (v as SpringSwitch).isChecked
+            if (store.guard && Build.VERSION.SDK_INT >= 33) {
+                (host.application as App).expectingResult = true
+                notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else GuardService.sync(host)
+        }
+        click(R.id.sim) { chooseSim() }
+        click(R.id.tile) { addTile() }
+        click(R.id.scan) {
+            (host.application as App).expectingResult = true
+            scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt("对准配置二维码").setBeepEnabled(false).setOrientationLocked(false))
+        }
+        click(R.id.scanImage) {
+            (host.application as App).expectingResult = true
+            picker.launch("image/*")
+        }
+        click(R.id.paste) {
+            val clip = host.getSystemService(ClipboardManager::class.java).primaryClip
+            val text = clip?.getItemAt(0)?.coerceToText(host)?.toString().orEmpty()
+            if (text.isBlank()) toast("剪贴板是空的") else importText(text)
+        }
         click(R.id.export) {
             confirm("导出备份", "备份文件包含明文的 APN 用户名和密码，请妥善保管。") {
                 (host.application as App).expectingResult = true
@@ -144,7 +188,40 @@ class SettingsFragment : Fragment() {
             isEnabled = current?.canLock == true
             isChecked = Controller.networkSettingsBlocked(host)
         }
+        findViewById<SpringSwitch>(R.id.guard).isChecked = store.guard
+        findViewById<TextView>(R.id.sim).text = "使用哪张卡：${simNames[store.simSlot]}"
         findViewById<TextView>(R.id.password).text = if (AppLock.enabled(host)) "修改或关闭应用密码" else "设置应用密码"
+    }
+
+    private val simNames = listOf("默认数据卡", "卡 1", "卡 2")
+
+    private fun chooseSim() {
+        val options = listOf(
+            "默认数据卡" to "跟随系统的移动数据设置", "卡 1" to "只影响 Shizuku / Root 模式的写入目标",
+            "卡 2" to "设备所有者 / Dhizuku 按运营商代码生效"
+        )
+        Ios.picker(host, "使用哪张卡", options, setOf(store.simSlot), false) { chosen ->
+            lifecycleScope.launch {
+                if (chosen.first() != store.simSlot && store.activeMode != null) {
+                    val r = Controller.restore(host)
+                    if (r.isFailure) { alert("无法切换", r.exceptionOrNull()?.message ?: ""); return@launch }
+                    toast("已恢复默认 APN，请重新启用配置")
+                }
+                store.simSlot = chosen.first()
+                render()
+            }
+        }
+    }
+
+    private fun addTile() {
+        if (Build.VERSION.SDK_INT < 33) {
+            alert("添加快捷开关", "下拉控制中心，点编辑，把“APN Lock”拖进去。")
+            return
+        }
+        host.getSystemService(StatusBarManager::class.java).requestAddTileService(
+            ComponentName(host, ApnTileService::class.java), "APN Lock",
+            Icon.createWithResource(host, R.drawable.ic_apn), host.mainExecutor
+        ) { result -> if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) toast("已经添加过了") }
     }
 
     private fun choose(m: Mode) {
@@ -237,6 +314,29 @@ class SettingsFragment : Fragment() {
         }.onSuccess { toast("导出成功") }.onFailure { alert("导出失败", it.message ?: "") }
     }
 
+    private fun importText(text: String) {
+        runCatching { require(text.length <= 1_000_000) { "内容过大" }; merge(text) }
+            .onSuccess { alert("导入完成", it) }.onFailure { alert("导入失败", "不是有效的 APN 配置。") }
+    }
+
+    private fun merge(text: String): String {
+        val body = text.trim()
+        val array = JSONArray(if (body.startsWith("{")) "[$body]" else body)
+        val list = store.list()
+        val seen = list.map { it.signature() }.toMutableSet()
+        var added = 0
+        var skipped = 0
+        for (i in 0 until array.length()) {
+            val json = array.getJSONObject(i)
+            json.remove("id")
+            json.remove("is_active")
+            val p = Profile(json)
+            if (p.error() == null && seen.add(p.signature())) { list.add(p); added++ } else skipped++
+        }
+        store.save(list)
+        return "导入 $added 条，跳过 $skipped 条（重复或无效）"
+    }
+
     private fun import(uri: Uri) {
         runCatching {
             val text = contentResolver.openInputStream(uri)!!.use { input ->
@@ -251,20 +351,7 @@ class SettingsFragment : Fragment() {
                 require(n < buf.size) { "文件过大" }
                 String(buf, 0, n)
             }
-            val array = JSONArray(text)
-            val list = store.list()
-            val seen = list.map { it.signature() }.toMutableSet()
-            var added = 0
-            var skipped = 0
-            for (i in 0 until array.length()) {
-                val json = array.getJSONObject(i)
-                json.remove("id")
-                json.remove("is_active")
-                val p = Profile(json)
-                if (p.error() == null && seen.add(p.signature())) { list.add(p); added++ } else skipped++
-            }
-            store.save(list)
-            "导入 $added 条，跳过 $skipped 条（重复或无效）"
+            merge(text)
         }.onSuccess { alert("导入完成", it) }.onFailure { alert("导入失败", "请检查文件格式。${it.message ?: ""}") }
     }
 }
