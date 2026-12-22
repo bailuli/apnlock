@@ -36,7 +36,7 @@ object DiagLog {
         val line = argv.joinToString(" ") {
             if (it.startsWith("user:s:") || it.startsWith("password:s:")) it.substringBefore(":s:") + ":s:***" else it
         }
-        var result = if (argv.any { it.contains(":password:") }) "(含密码字段，输出省略)" else out.trim().take(1500)
+        var result = if (argv.any { it.contains(":password:") }) "(含密码字段，输出省略)" else out.trim().let { if (it.length > 1500) it.take(700) + "\n…\n" + it.takeLast(700) else it }
         for (s in secrets) result = result.replace(s, "***")
         add("[$who] $line\n  退出码=$code $result")
     }

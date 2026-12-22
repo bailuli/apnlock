@@ -4,14 +4,15 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.Window
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
@@ -26,30 +27,34 @@ import com.wap.apnlock.R
 object Ios {
     private fun dp(a: Activity, v: Int) = (v * a.resources.displayMetrics.density).toInt()
 
-    fun glass(a: Activity, view: LiquidGlassView, source: ViewGroup) {
-        view.setCornerRadius(dp(a, 27).toFloat())
-        view.foreground = a.getDrawable(R.drawable.glass_edge)
-        // 按下时整块玻璃轻微缩小
-        view.getChildAt(0)?.setOnTouchListener { _, e ->
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.95f).scaleY(0.95f).setDuration(90).start()
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f)
-                    .setDuration(280).setInterpolator(OvershootInterpolator(3f)).start()
-            }
-            false
+    fun glass(a: Activity, view: LiquidGlassView, source: ViewGroup, radius: Int = 27, press: Boolean = true) {
+        view.setCornerRadius(dp(a, radius).toFloat())
+        view.foreground = GradientDrawable().apply {
+            setStroke(dp(a, 1), a.getColor(R.color.pillEdge))
+            cornerRadius = dp(a, radius).toFloat()
         }
-        if (Build.VERSION.SDK_INT < 33) { // 库在低版本上不渲染，用纯色代替
-            view.setBackgroundResource(R.drawable.primary_bg)
+        view.elevation = dp(a, 8).toFloat()
+        view.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, o: Outline) =
+                o.setRoundRect(0, 0, v.width, v.height, dp(a, radius).toFloat())
+        }
+        if (press) view.getChildAt(0)?.let { Spring.press(it, view, 0.93f) }
+        if (Build.VERSION.SDK_INT < 33) { // 库在低版本上不渲染，用半透明底色代替
+            view.background = GradientDrawable().apply {
+                setColor(a.getColor(R.color.glass))
+                cornerRadius = dp(a, radius).toFloat()
+            }
             return
         }
-        view.setBlurRadius(2f)
-        view.setRefractionHeight(dp(a, 14).toFloat())
-        view.setRefractionOffset(dp(a, 40).toFloat())
-        view.setDispersion(0.3f)
-        view.setTintColorRed(0f)
-        view.setTintColorGreen(0.48f)
-        view.setTintColorBlue(1f)
-        view.setTintAlpha(0.12f)
+        view.setBlurRadius(dp(a, 9).toFloat())
+        view.setRefractionHeight(dp(a, 16).toFloat())
+        view.setRefractionOffset(dp(a, 48).toFloat())
+        view.setDispersion(0.4f)
+        val tint = a.getColor(R.color.glassTint)
+        view.setTintColorRed(Color.red(tint) / 255f)
+        view.setTintColorGreen(Color.green(tint) / 255f)
+        view.setTintColorBlue(Color.blue(tint) / 255f)
+        view.setTintAlpha(0.45f)
         view.bind(source)
     }
 

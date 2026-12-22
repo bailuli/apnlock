@@ -5,7 +5,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
-import androidx.appcompat.widget.SwitchCompat
 import androidx.lifecycle.lifecycleScope
 import com.wap.apnlock.R
 import com.wap.apnlock.apn.Controller
@@ -99,10 +98,11 @@ class EditActivity : BaseActivity() {
         single("mvnoType", R.id.mvno, R.id.mvnoRow, "虚拟运营商类型", mvnoOptions, profile.int("mvnoType", -1) + 1)
         multi(R.id.apnType, R.id.apnTypeRow, "APN 类型", apnTypes, profile["apnType"])
         multi(R.id.networkType, R.id.networkTypeRow, "承载网络类型", networkTypes, profile["networkType"])
-        findViewById<SwitchCompat>(R.id.persistent).isChecked = profile.bool("persistent")
-        findViewById<SwitchCompat>(R.id.alwaysOn).isChecked = profile.bool("alwaysOn")
+        findViewById<SpringSwitch>(R.id.persistent).isChecked = profile.bool("persistent")
+        findViewById<SpringSwitch>(R.id.alwaysOn).isChecked = profile.bool("alwaysOn")
 
         findViewById<View>(R.id.save).setOnClickListener { save() }
+        findViewById<View>(R.id.template).setOnClickListener { chooseTemplate() }
         findViewById<View>(R.id.deleteGroup).visibility = if (existing == null) View.GONE else View.VISIBLE
         findViewById<View>(R.id.delete).setOnClickListener { delete() }
     }
@@ -139,6 +139,38 @@ class EditActivity : BaseActivity() {
         findViewById<View>(row).setOnClickListener(open)
     }
 
+    private class Template(
+        val title: String, val apn: String, val mncs: List<String>, val types: String,
+        val mmsc: String = "", val mmsProxy: String = ""
+    )
+
+    private fun chooseTemplate() {
+        val cm = listOf("00", "02", "07", "08")
+        val cu = listOf("01", "06", "09")
+        val ct = listOf("11", "03", "05")
+        val templates = listOf(
+            Template("中国移动 上网", "cmnet", cm, "default,supl"),
+            Template("中国移动 彩信", "cmwap", cm, "mms", "http://mmsc.monternet.com", "10.0.0.172"),
+            Template("中国联通 上网", "3gnet", cu, "default,supl"),
+            Template("中国联通 彩信", "3gwap", cu, "mms", "http://mmsc.myuni.com.cn", "10.0.0.172"),
+            Template("中国电信 上网", "ctnet", ct, "default,supl"),
+            Template("中国电信 彩信", "ctwap", ct, "mms", "http://mmsc.vnet.mobi", "10.0.0.200")
+        )
+        Ios.picker(this, "运营商模板", templates.map { it.title to it.apn }, emptySet(), false) { chosen ->
+            val t = templates[chosen.first()]
+            fun put(id: Int, value: String) = findViewById<EditText>(id).setText(value)
+            val sim = Controller.simNumeric(this)
+            put(R.id.name, t.title)
+            put(R.id.apn, t.apn)
+            put(R.id.mcc, "460")
+            put(R.id.mnc, sim.drop(3).takeIf { sim.startsWith("460") && it in t.mncs } ?: t.mncs.first())
+            put(R.id.mmsc, t.mmsc)
+            put(R.id.mmsProxy, t.mmsProxy)
+            put(R.id.mmsPort, if (t.mmsc.isEmpty()) "" else "80")
+            findViewById<TextView>(R.id.apnType).text = t.types
+        }
+    }
+
     private fun save() {
         val edited = Profile(JSONObject(profile.json.toString()))
         for ((key, id) in texts) edited[key] = findViewById<EditText>(id).text.toString()
@@ -146,8 +178,8 @@ class EditActivity : BaseActivity() {
         edited.json.put("mvnoType", selected.getValue("mvnoType") - 1)
         edited["apnType"] = findViewById<TextView>(R.id.apnType).text.toString()
         edited["networkType"] = findViewById<TextView>(R.id.networkType).text.toString()
-        edited.json.put("persistent", findViewById<SwitchCompat>(R.id.persistent).isChecked)
-        edited.json.put("alwaysOn", findViewById<SwitchCompat>(R.id.alwaysOn).isChecked)
+        edited.json.put("persistent", findViewById<SpringSwitch>(R.id.persistent).isChecked)
+        edited.json.put("alwaysOn", findViewById<SpringSwitch>(R.id.alwaysOn).isChecked)
         edited.error()?.let { toast(it); return }
         store.upsert(edited)
         profile = edited

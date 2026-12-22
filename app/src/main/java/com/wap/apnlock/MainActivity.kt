@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
@@ -14,22 +15,27 @@ import com.wap.apnlock.core.Store
 import com.wap.apnlock.ui.BaseActivity
 import com.wap.apnlock.ui.EditActivity
 import com.wap.apnlock.ui.Ios
-import com.wap.apnlock.ui.SettingsActivity
+import com.wap.apnlock.ui.SettingsFragment
+import com.wap.apnlock.ui.Spring
+import com.wap.apnlock.ui.TabStrip
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 
 class MainActivity : BaseActivity() {
     private lateinit var store: Store
     private var busy = false
+    private var tab = 0
     private val binderListener = Shizuku.OnBinderReceivedListener { runOnUiThread { refresh() } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
         setup(R.layout.activity_main)
-        findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
+        setupTabs(savedInstanceState)
         findViewById<View>(R.id.add).setOnClickListener { startActivity(Intent(this, EditActivity::class.java)) }
-        findViewById<View>(R.id.statusCard).setOnClickListener { openSettings() }
+        val status = findViewById<View>(R.id.statusCard)
+        status.setOnClickListener { findViewById<TabStrip>(R.id.tabs).select(1) }
+        Spring.press(status, pressed = 0.97f)
         findViewById<View>(R.id.restore).setOnClickListener {
             operate("已恢复系统默认 APN") { Controller.restore(this) }
         }
@@ -47,7 +53,37 @@ class MainActivity : BaseActivity() {
         refresh()
     }
 
-    private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
+    private fun setupTabs(state: Bundle?) {
+        val source = findViewById<ViewGroup>(R.id.source)
+        Ios.glass(this, findViewById(R.id.tabsGlass), source, 31, false)
+        Ios.glass(this, findViewById(R.id.addGlass), source, 31)
+        if (state == null) supportFragmentManager.beginTransaction()
+            .add(R.id.settingsHost, SettingsFragment()).commit()
+        val tabs = findViewById<TabStrip>(R.id.tabs)
+        tabs.setTabs(listOf(R.drawable.ic_apn to "配置", R.drawable.ic_settings to "设置"))
+        tabs.onSelect = { showTab(it) }
+        state?.getInt("tab")?.let { if (it == 1) tabs.post { tabs.select(1) } }
+    }
+
+    private fun showTab(index: Int) {
+        tab = index
+        val home = findViewById<View>(R.id.home)
+        val settings = findViewById<View>(R.id.settingsHost)
+        val show = if (index == 0) home else settings
+        home.visibility = if (index == 0) View.VISIBLE else View.GONE
+        settings.visibility = if (index == 1) View.VISIBLE else View.GONE
+        show.translationX = (if (index == 0) -1 else 1) * 40 * resources.displayMetrics.density
+        show.alpha = 0f
+        show.animate().translationX(0f).alpha(1f).setDuration(240).start()
+        findViewById<View>(R.id.addGlass).visibility = if (index == 0) View.VISIBLE else View.INVISIBLE
+        if (index == 0) refresh()
+        else (supportFragmentManager.findFragmentById(R.id.settingsHost) as? SettingsFragment)?.render()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", tab)
+    }
 
     private fun showDisclaimer() {
         Ios.alert(this, "免责声明与使用须知",
@@ -110,6 +146,7 @@ class MainActivity : BaseActivity() {
                 operate("已启用 ${p.name}") { Controller.apply(this@MainActivity, p) }
             }
         }
+        Spring.press(v.findViewById(R.id.use), pressed = 0.88f)
         v.setOnClickListener {
             startActivity(Intent(this, EditActivity::class.java).putExtra("id", p.id))
         }

@@ -9,9 +9,10 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.view.ViewGroup
+import androidx.fragment.app.Fragment
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
-import androidx.appcompat.widget.SwitchCompat
 import com.rosan.dhizuku.api.Dhizuku
 import com.rosan.dhizuku.api.DhizukuRequestPermissionListener
 import com.wap.apnlock.App
@@ -28,11 +29,17 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import rikka.shizuku.Shizuku
 
-class SettingsActivity : BaseActivity() {
+class SettingsFragment : Fragment() {
+    private val host get() = requireActivity() as BaseActivity
+    private val contentResolver get() = host.contentResolver
+    private fun <T : View> findViewById(id: Int): T = requireView().findViewById(id)
+    private fun toast(msg: String) = host.toast(msg)
+    private fun alert(title: String, msg: String) = host.alert(title, msg)
+    private fun confirm(title: String, msg: String, action: () -> Unit) = host.confirm(title, msg, action)
     private lateinit var store: Store
 
     private val shizukuListener = Shizuku.OnRequestPermissionResultListener { _, result ->
-        runOnUiThread {
+        host.runOnUiThread {
             if (result == PackageManager.PERMISSION_GRANTED) switchMode(Mode.SHIZUKU) else toast("Shizuku 授权被拒绝")
         }
     }
@@ -43,7 +50,7 @@ class SettingsActivity : BaseActivity() {
     private val logExporter = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) lifecycleScope.launch {
             runCatching {
-                val report = Controller.report(this@SettingsActivity)
+                val report = Controller.report(host)
                 contentResolver.openOutputStream(uri, "wt")!!.bufferedWriter().use { it.write(report) }
             }.onSuccess { toast("日志已导出") }.onFailure { alert("导出失败", it.message ?: "") }
         }
@@ -52,56 +59,58 @@ class SettingsActivity : BaseActivity() {
         uri?.let { import(it) }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        store = Store(this)
-        setup(R.layout.activity_settings)
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(R.layout.fragment_settings, container, false)
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        store = Store(host)
+        host.padBottom(findViewById(R.id.content))
         Shizuku.addRequestPermissionResultListener(shizukuListener)
 
         click(R.id.activate) { activate() }
         click(R.id.copyAdb) {
-            val cmd = "adb shell dpm set-device-owner ${DpmApn.admin(this).flattenToShortString()}"
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("adb", cmd))
+            val cmd = "adb shell dpm set-device-owner ${DpmApn.admin(host).flattenToShortString()}"
+            host.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("adb", cmd))
             toast("指令已复制")
         }
         click(R.id.release) {
             confirm("解除设备所有者", "将取消 APN 锁定和网络设置限制，之后可以正常卸载应用。") {
-                run("已解除") { Controller.releaseDeviceOwner(this) }
+                run("已解除") { Controller.releaseDeviceOwner(host) }
             }
         }
         click(R.id.password) { passwordDialog() }
         click(R.id.export) {
             confirm("导出备份", "备份文件包含明文的 APN 用户名和密码，请妥善保管。") {
-                (application as App).expectingResult = true
+                (host.application as App).expectingResult = true
                 exporter.launch("apn_configs.json")
             }
         }
         click(R.id.importBtn) {
-            (application as App).expectingResult = true
+            (host.application as App).expectingResult = true
             importer.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
         }
         click(R.id.exportLog) {
             confirm("导出诊断日志", "包含机型、系统版本、APN 名称和地址、操作记录，不含账号密码。发送前可以先打开看一下。") {
-                (application as App).expectingResult = true
+                (host.application as App).expectingResult = true
                 logExporter.launch("apnlock_log.txt")
             }
         }
         click(R.id.readSystem) {
             lifecycleScope.launch {
-                Controller.readSystem(this@SettingsActivity)
+                Controller.readSystem(host)
                     .onSuccess { store.upsert(it); toast("已添加：${it.name}") }
                     .onFailure { alert("读取失败", it.message ?: it.toString()) }
             }
         }
-        findViewById<SwitchCompat>(R.id.blockSettings).setOnClickListener { v ->
-            val on = (v as SwitchCompat).isChecked
-            run(if (on) "已禁止修改移动网络设置" else "已解除限制") { Controller.blockNetworkSettings(this, on) }
+        findViewById<SpringSwitch>(R.id.blockSettings).setOnClickListener { v ->
+            val on = (v as SpringSwitch).isChecked
+            run(if (on) "已禁止修改移动网络设置" else "已解除限制") { Controller.blockNetworkSettings(host, on) }
         }
     }
 
-    override fun onDestroy() {
+    override fun onDestroyView() {
         Shizuku.removeRequestPermissionResultListener(shizukuListener)
-        super.onDestroy()
+        super.onDestroyView()
     }
 
     override fun onResume() {
@@ -111,35 +120,35 @@ class SettingsActivity : BaseActivity() {
 
     private fun click(id: Int, action: () -> Unit) = findViewById<View>(id).setOnClickListener { action() }
 
-    private fun render() {
+    fun render() {
         val box = findViewById<LinearLayout>(R.id.modes)
         box.removeAllViews()
-        val current = Controller.mode(this)
+        val current = Controller.mode(host)
         for (m in Mode.values()) {
-            val v = LayoutInflater.from(this).inflate(R.layout.item_mode, box, false)
+            val v = LayoutInflater.from(host).inflate(R.layout.item_mode, box, false)
             v.findViewById<TextView>(R.id.title).text = m.title
             v.findViewById<TextView>(R.id.desc).text = m.desc
             v.findViewById<TextView>(R.id.state).text = when {
                 m == current -> "使用中"
-                Controller.available(this, m) -> "可用"
+                Controller.available(host, m) -> "可用"
                 else -> "授权 ›"
             }
             v.setOnClickListener { choose(m) }
             box.addView(v)
         }
-        val isOwner = DpmApn.isDeviceOwner(this)
+        val isOwner = DpmApn.isDeviceOwner(host)
         findViewById<View>(R.id.activate).visibility = if (isOwner) View.GONE else View.VISIBLE
         findViewById<View>(R.id.copyAdb).visibility = if (isOwner) View.GONE else View.VISIBLE
         findViewById<View>(R.id.release).visibility = if (isOwner) View.VISIBLE else View.GONE
-        findViewById<SwitchCompat>(R.id.blockSettings).apply {
+        findViewById<SpringSwitch>(R.id.blockSettings).apply {
             isEnabled = current?.canLock == true
-            isChecked = Controller.networkSettingsBlocked(this@SettingsActivity)
+            isChecked = Controller.networkSettingsBlocked(host)
         }
-        findViewById<TextView>(R.id.password).text = if (AppLock.enabled(this)) "修改或关闭应用密码" else "设置应用密码"
+        findViewById<TextView>(R.id.password).text = if (AppLock.enabled(host)) "修改或关闭应用密码" else "设置应用密码"
     }
 
     private fun choose(m: Mode) {
-        if (Controller.available(this, m)) { switchMode(m); return }
+        if (Controller.available(host, m)) { switchMode(m); return }
         when (m) {
             Mode.DO -> alert("设备所有者", "可用下方按钮通过 Shizuku 激活，或复制指令用电脑执行。")
             Mode.DHIZUKU -> requestDhizuku()
@@ -157,7 +166,7 @@ class SettingsActivity : BaseActivity() {
     private fun switchMode(m: Mode) {
         lifecycleScope.launch {
             if (store.activeMode != null && store.activeMode != m.name) {
-                val r = Controller.restore(this@SettingsActivity)
+                val r = Controller.restore(host)
                 if (r.isFailure) {
                     alert("无法切换", "原授权方式下的配置未能恢复：${r.exceptionOrNull()?.message}")
                     return@launch
@@ -171,10 +180,10 @@ class SettingsActivity : BaseActivity() {
 
     private fun requestDhizuku() {
         try {
-            check(Dhizuku.init(this))
+            check(Dhizuku.init(host))
             Dhizuku.requestPermission(object : DhizukuRequestPermissionListener() {
                 override fun onRequestPermission(grantResult: Int) {
-                    runOnUiThread {
+                    host.runOnUiThread {
                         if (grantResult == PackageManager.PERMISSION_GRANTED) switchMode(Mode.DHIZUKU)
                         else toast("Dhizuku 授权被拒绝")
                     }
@@ -192,7 +201,7 @@ class SettingsActivity : BaseActivity() {
         }
         confirm("激活设备所有者", "激活前需移除手机上的所有账号（小米账号、Google 账号等），且不能有应用分身或多用户。\n小米手机还需在开发者选项里打开“USB 调试（安全设置）”后重新启动 Shizuku。\n\n激活后应用不能直接卸载，需先在本页解除。") {
             lifecycleScope.launch {
-                Controller.activateDeviceOwner(this@SettingsActivity)
+                Controller.activateDeviceOwner(host)
                     .onSuccess { toast("激活成功"); switchMode(Mode.DO) }
                     .onFailure { alert("激活失败", it.message ?: it.toString()) }
             }
@@ -207,13 +216,13 @@ class SettingsActivity : BaseActivity() {
     }
 
     private fun passwordDialog() {
-        val input = passwordInput(if (AppLock.enabled(this)) "新密码（留空则关闭）" else "新密码（至少 4 位）")
-        Ios.alert(this, "应用密码", okText = "确定", cancelText = "取消", input = input) {
+        val input = host.passwordInput(if (AppLock.enabled(host)) "新密码（留空则关闭）" else "新密码（至少 4 位）")
+        Ios.alert(host, "应用密码", okText = "确定", cancelText = "取消", input = input) {
             val pw = input.text.toString()
             when {
-                pw.isEmpty() && AppLock.enabled(this) -> { AppLock.clear(this); toast("已关闭密码") }
+                pw.isEmpty() && AppLock.enabled(host) -> { AppLock.clear(host); toast("已关闭密码") }
                 pw.length < 4 -> { toast("密码至少 4 位"); return@alert false }
-                else -> alert("请抄下恢复码", "${AppLock.setPassword(this, pw)}\n\n忘记密码时在解锁框输入它。只显示这一次。")
+                else -> alert("请抄下恢复码", "${AppLock.setPassword(host, pw)}\n\n忘记密码时在解锁框输入它。只显示这一次。")
             }
             render()
             true

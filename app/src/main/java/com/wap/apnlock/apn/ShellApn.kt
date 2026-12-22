@@ -20,11 +20,14 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
     private fun preferUri(sub: Int) =
         if (sub != SubscriptionManager.INVALID_SUBSCRIPTION_ID) "$base/preferapn/subId/$sub" else "$base/preferapn"
 
+    /** content 命令用冒号分隔“列:类型:值”，值里的冒号和反斜杠必须转义 */
+    private fun escape(v: String) = v.replace("\\", "\\\\").replace(":", "\\:")
+
     private fun sql(s: String) = "'" + s.replace("'", "''") + "'"
 
     private suspend fun run(vararg argv: String): String {
         val r = shell.exec(*argv)
-        check(r.ok) { "系统命令失败：" + r.out.trim().lineSequence().firstOrNull().orEmpty().take(160) }
+        check(r.ok) { "系统命令失败：" + (r.out.lineSequence().firstOrNull { "[ERROR]" in it } ?: r.out.trim().lineSequence().firstOrNull().orEmpty()).take(160) }
         return r.out
     }
 
@@ -53,7 +56,7 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
         val args = mutableListOf("content", "insert", "--uri", base)
         fun bind(col: String, value: String, type: String = "s") {
             args += "--bind"
-            args += "$col:$type:$value"
+            args += "$col:$type:${escape(value)}"
         }
         bind("name", p.name)
         bind("apn", p["apn"])
@@ -76,6 +79,8 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
         if (mask != 0) bind("network_type_bitmask", mask.toString(), "i")
         if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) bind("sub_id", subId.toString(), "i")
         bind("carrier_enabled", "1", "i")
+        // user_editable 参与系统判重：设为 0 可避免合并进系统预置条目
+        bind("user_editable", "0", "i")
         run(*args.toTypedArray())
 
         val matches = ids(where)
@@ -127,7 +132,7 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
             var actual = column(id, col)
             if (actual != value && own) {
                 val type = if (value.toIntOrNull() != null && col !in setOf("port", "mmsport")) "i" else "s"
-                shell.exec("content", "update", "--uri", base, "--bind", "$col:$type:$value", "--where", "_id=$id")
+                shell.exec("content", "update", "--uri", base, "--bind", "$col:$type:${escape(value)}", "--where", "_id=$id")
                 actual = column(id, col)
             }
             if (actual != value) failed += label

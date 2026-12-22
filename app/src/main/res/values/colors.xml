@@ -12,4 +12,7 @@
     <color name="glass">#B3FFFFFF</color>
     <color name="green">#248A3D</color>
     <color name="orange">#E08600</color>
+    <color name="glassTint">#FFFFFF</color>
+    <color name="pill">#12000000</color>
+    <color name="pillEdge">#80FFFFFF</color>
 </resources>

@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 
 data class ShellResult(val code: Int, val out: String) {
     // content 命令即使出错也可能返回 0，所以同时检查输出
-    val ok get() = code == 0 && !out.contains("Exception") && !out.contains("Error while accessing")
+    val ok get() = code == 0 && !out.contains("Exception") && !out.contains("[ERROR]") && !out.contains("Error while accessing")
 }
 
 interface Shell {
