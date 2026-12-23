@@ -19,7 +19,7 @@ class EditActivity : BaseActivity() {
 
     private val texts = mapOf(
         "name" to R.id.name, "apn" to R.id.apn, "mcc" to R.id.mcc, "mnc" to R.id.mnc,
-        "user" to R.id.user, "pass" to R.id.pass, "proxy" to R.id.proxy, "port" to R.id.port,
+        "user" to R.id.user, "pass" to R.id.pass, "proxy" to R.id.proxy, "port" to R.id.port, "server" to R.id.server,
         "mmsc" to R.id.mmsc, "mmsProxy" to R.id.mmsProxy, "mmsPort" to R.id.mmsPort,
         "profileId" to R.id.profileId, "carrierId" to R.id.carrierId, "mtu4" to R.id.mtu4, "mtu6" to R.id.mtu6,
         "mvnoData" to R.id.mvnoData
@@ -66,8 +66,13 @@ class EditActivity : BaseActivity() {
         "emergency" to "紧急呼叫"
     )
     private val networkTypes = listOf(
-        "NR" to "5G 专属网络", "LTE" to "4G 网络", "UMTS" to "UMTS / HSPA（联通 3G）",
-        "CDMA" to "CDMA / EVDO（电信 2G/3G）", "GSM" to "GSM / EDGE（传统 2G）"
+        "NR" to "5G (NR)。只勾它时，没有 5G 信号就连不上",
+        "LTE" to "4G。日常最常用",
+        "IWLAN" to "经 Wi-Fi 承载（Wi-Fi 通话等），普通上网不用选",
+        "UMTS" to "3G：UMTS / HSDPA / HSUPA / HSPA+（联通，多地已退网）",
+        "TDSCDMA" to "移动 3G：TD-SCDMA（基本已退网）",
+        "CDMA" to "电信 2G/3G：1xRTT / EVDO / eHRPD（逐步退网）",
+        "GSM" to "2G：GSM / GPRS / EDGE（移动、联通老网络）"
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,6 +111,16 @@ class EditActivity : BaseActivity() {
         findViewById<View>(R.id.deleteGroup).visibility = if (existing == null) View.GONE else View.VISIBLE
         findViewById<View>(R.id.shareGroup).visibility = if (existing == null) View.GONE else View.VISIBLE
         findViewById<View>(R.id.share).setOnClickListener { existing?.let { Share.show(this, it) } }
+        findViewById<View>(R.id.copyProfile).setOnClickListener {
+            existing?.let {
+                val json = org.json.JSONObject(it.json.toString())
+                json.remove("id")
+                json.put("name", "${it.name} 副本")
+                store.upsert(Profile(json))
+                toast("已复制“${it.name}”（按已保存的内容）")
+                finish()
+            }
+        }
         findViewById<View>(R.id.delete).setOnClickListener { delete() }
     }
 
@@ -143,7 +158,8 @@ class EditActivity : BaseActivity() {
 
     private class Template(
         val title: String, val apn: String, val mncs: List<String>, val types: String,
-        val mmsc: String = "", val mmsProxy: String = ""
+        val mmsc: String = "", val mmsProxy: String = "",
+        val user: String = "", val pass: String = ""
     )
 
     private fun chooseTemplate() {
@@ -155,8 +171,8 @@ class EditActivity : BaseActivity() {
             Template("中国移动 彩信", "cmwap", cm, "mms", "http://mmsc.monternet.com", "10.0.0.172"),
             Template("中国联通 上网", "3gnet", cu, "default,supl"),
             Template("中国联通 彩信", "3gwap", cu, "mms", "http://mmsc.myuni.com.cn", "10.0.0.172"),
-            Template("中国电信 上网", "ctnet", ct, "default,supl"),
-            Template("中国电信 彩信", "ctwap", ct, "mms", "http://mmsc.vnet.mobi", "10.0.0.200")
+            Template("中国电信 上网", "ctnet", ct, "default,supl", user = "ctnet@mycdma.cn", pass = "vnet.mobi"),
+            Template("中国电信 彩信", "ctwap", ct, "mms", "http://mmsc.vnet.mobi", "10.0.0.200", "ctwap@mycdma.cn", "vnet.mobi")
         )
         Ios.picker(this, "运营商模板", templates.map { it.title to it.apn }, emptySet(), false) { chosen ->
             val t = templates[chosen.first()]
@@ -170,6 +186,11 @@ class EditActivity : BaseActivity() {
             put(R.id.mmsProxy, t.mmsProxy)
             put(R.id.mmsPort, if (t.mmsc.isEmpty()) "" else "80")
             findViewById<TextView>(R.id.apnType).text = t.types
+            put(R.id.user, t.user)
+            put(R.id.pass, t.pass)
+            val auth = if (t.user.isEmpty()) 0 else 3
+            selected["authType"] = auth
+            findViewById<TextView>(R.id.auth).text = authOptions[auth].first
         }
     }
 

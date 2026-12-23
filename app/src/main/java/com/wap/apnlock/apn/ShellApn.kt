@@ -115,7 +115,7 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
     }
 
     private val textColumns = listOf(
-        Triple("proxy", "proxy", "代理"), Triple("port", "port", "代理端口"), Triple("mmsc", "mmsc", "MMSC"),
+        Triple("proxy", "proxy", "代理"), Triple("port", "port", "代理端口"), Triple("server", "server", "服务器"), Triple("mmsc", "mmsc", "MMSC"),
         Triple("mmsProxy", "mmsproxy", "彩信代理"), Triple("mmsPort", "mmsport", "彩信端口")
     )
 
@@ -208,21 +208,34 @@ class ShellApn(context: Context, private val shell: Shell, private val lock: Boo
 
     suspend fun effective(): String? = readCurrent()?.let { "${it["name"]} (${it["apn"]})" }
 
+    private val readCols = listOf("name", "apn", "mcc", "mnc", "type", "user", "password", "proxy", "port",
+        "server", "mmsc", "mmsproxy", "mmsport", "authtype", "protocol", "roaming_protocol")
+
     /** 读取系统当前首选 APN */
     suspend fun readCurrent(): Profile? {
-        val cols = listOf("name", "apn", "mcc", "mnc", "type", "user", "password", "proxy", "port",
-            "mmsc", "mmsproxy", "mmsport", "authtype")
-        val out = run("content", "query", "--uri", preferUri(subId), "--projection", cols.joinToString(":"))
-        val line = out.lineSequence().firstOrNull { it.startsWith("Row:") } ?: return null
-        val values = parseRow(line, cols)
-        fun v(k: String) = values[k].orEmpty().let { if (it == "NULL") "" else it }
+        val out = run("content", "query", "--uri", preferUri(subId), "--projection", readCols.joinToString(":"))
+        return out.lineSequence().firstOrNull { it.startsWith("Row:") }?.let { toProfile(it) }
+    }
+
+    suspend fun list(numeric: String): List<Profile> {
+        val out = run("content", "query", "--uri", base, "--projection", readCols.joinToString(":"),
+            "--where", "numeric=${sql(numeric)}")
+        return out.lineSequence().filter { it.startsWith("Row:") }.map { toProfile(it) }.toList()
+    }
+
+    private fun toProfile(line: String): Profile {
+        val values = parseRow(line, readCols)
+        fun v(k: String) = values[k].orEmpty().trim().let { if (it == "NULL") "" else it }
+        fun protocolIndex(s: String) = when (s) { "IPV6" -> 1; "IPV4V6" -> 2; else -> 0 }
         return Profile().apply {
-            for (k in listOf("name", "apn", "mcc", "mnc", "user", "proxy", "port", "mmsc")) set(k, v(k))
+            for (k in listOf("name", "apn", "mcc", "mnc", "user", "proxy", "port", "server", "mmsc")) set(k, v(k))
             set("apnType", v("type"))
             set("pass", v("password"))
             set("mmsProxy", v("mmsproxy"))
             set("mmsPort", v("mmsport"))
             json.put("authType", v("authtype").toIntOrNull()?.coerceIn(0, 3) ?: 0)
+            json.put("protocol", protocolIndex(v("protocol")))
+            json.put("roamingProtocol", protocolIndex(v("roaming_protocol")))
         }
     }
 

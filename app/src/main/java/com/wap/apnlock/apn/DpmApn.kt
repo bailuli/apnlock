@@ -112,11 +112,19 @@ class DpmApn(private val dpm: DevicePolicyManager, private val admin: ComponentN
         fun networkMask(s: String): Int {
             val names = s.split(",").map { it.trim() }
             var m = 0L
-            if ("LTE" in names) m = m or TelephonyManager.NETWORK_TYPE_BITMASK_LTE
-            if ("UMTS" in names) m = m or TelephonyManager.NETWORK_TYPE_BITMASK_UMTS or TelephonyManager.NETWORK_TYPE_BITMASK_HSPAP
-            if ("CDMA" in names) m = m or TelephonyManager.NETWORK_TYPE_BITMASK_CDMA or TelephonyManager.NETWORK_TYPE_BITMASK_EVDO_A
-            if ("GSM" in names) m = m or TelephonyManager.NETWORK_TYPE_BITMASK_GSM or TelephonyManager.NETWORK_TYPE_BITMASK_EDGE
-            if ("NR" in names && Build.VERSION.SDK_INT >= 29) m = m or TelephonyManager.NETWORK_TYPE_BITMASK_NR
+            fun on(key: String, vararg bits: Long) { if (key in names) bits.forEach { m = m or it } }
+            on("LTE", TelephonyManager.NETWORK_TYPE_BITMASK_LTE)
+            on("IWLAN", TelephonyManager.NETWORK_TYPE_BITMASK_IWLAN)
+            on("UMTS", TelephonyManager.NETWORK_TYPE_BITMASK_UMTS, TelephonyManager.NETWORK_TYPE_BITMASK_HSDPA,
+                TelephonyManager.NETWORK_TYPE_BITMASK_HSUPA, TelephonyManager.NETWORK_TYPE_BITMASK_HSPA,
+                TelephonyManager.NETWORK_TYPE_BITMASK_HSPAP)
+            on("TDSCDMA", TelephonyManager.NETWORK_TYPE_BITMASK_TD_SCDMA)
+            on("CDMA", TelephonyManager.NETWORK_TYPE_BITMASK_CDMA, TelephonyManager.NETWORK_TYPE_BITMASK_1xRTT,
+                TelephonyManager.NETWORK_TYPE_BITMASK_EVDO_0, TelephonyManager.NETWORK_TYPE_BITMASK_EVDO_A,
+                TelephonyManager.NETWORK_TYPE_BITMASK_EVDO_B, TelephonyManager.NETWORK_TYPE_BITMASK_EHRPD)
+            on("GSM", TelephonyManager.NETWORK_TYPE_BITMASK_GSM, TelephonyManager.NETWORK_TYPE_BITMASK_GPRS,
+                TelephonyManager.NETWORK_TYPE_BITMASK_EDGE)
+            if (Build.VERSION.SDK_INT >= 29) on("NR", TelephonyManager.NETWORK_TYPE_BITMASK_NR)
             return m.toInt()
         }
 

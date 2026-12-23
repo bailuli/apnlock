@@ -127,7 +127,9 @@ object Controller {
             val d = dpm(c, m)
             d.apply(p)
             DiagLog.add(d.describe())
-            if (p.int("mvnoType", -1) >= 0) listOf("虚拟运营商设置在此模式下不写入") else emptyList()
+            listOfNotNull(
+                "虚拟运营商设置在此模式下不写入".takeIf { p.int("mvnoType", -1) >= 0 },
+                "“服务器”在此模式下不写入".takeIf { p["server"].isNotEmpty() })
         } else shell(c, m).apply(p)
         store.activeId = p.id
         store.lastId = p.id
@@ -190,6 +192,16 @@ object Controller {
             ?: Mode.values().lastOrNull { !it.canLock && available(c, it) }
             ?: error("读取系统 APN 需要 Shizuku 或 Root 授权")
         shell(c, m).readCurrent() ?: error("没有读到当前 APN")
+    }
+
+    /** 当前 SIM 运营商在系统里的全部 APN */
+    suspend fun listSystem(c: Context) = locked {
+        val m = mode(c)?.takeIf { !it.canLock }
+            ?: Mode.values().lastOrNull { !it.canLock && available(c, it) }
+            ?: error("读取系统 APN 需要 Shizuku 或 Root 授权")
+        val sim = simNumeric(c)
+        check(sim.matches(Regex("\\d{5,6}"))) { "读不到 SIM 卡信息" }
+        shell(c, m).list(sim).ifEmpty { error("没有读到 APN") }
     }
 
     suspend fun blockNetworkSettings(c: Context, block: Boolean) = locked {

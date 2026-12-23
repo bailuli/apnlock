@@ -111,6 +111,7 @@ class SettingsFragment : Fragment() {
         click(R.id.sim) { chooseSim() }
         findViewById<SpringSwitch>(R.id.exclusive).setOnClickListener { v -> setExclusive((v as SpringSwitch).isChecked) }
         click(R.id.status) { diagnose() }
+        click(R.id.listSystem) { pickSystem() }
         click(R.id.tile) { addTile() }
         click(R.id.scan) {
             (host.application as App).expectingResult = true
@@ -226,6 +227,21 @@ class SettingsFragment : Fragment() {
             }
             store.exclusive = on
             render()
+        }
+    }
+
+    private fun pickSystem() {
+        toast("正在读取")
+        lifecycleScope.launch {
+            Controller.listSystem(host)
+                .onSuccess { all ->
+                    Ios.picker(host, "选择要导入的 APN", all.map { it.name to "${it["apn"]} · ${it["apnType"]}" },
+                        emptySet(), true) { chosen ->
+                        chosen.forEach { store.upsert(all[it]) }
+                        if (chosen.isNotEmpty()) toast("已导入 ${chosen.size} 条")
+                    }
+                }
+                .onFailure { alert("读取失败", it.message ?: it.toString()) }
         }
     }
 
